@@ -724,6 +724,10 @@ fn addGtk(
         .{ "graphene", "graphene1" },
         .{ "gtk", "gtk4" },
         .{ "xlib", "xlib2" },
+        // agentic: needed for label ellipsizing in the sidebar panels.
+        .{ "pango", "pango1" },
+        // agentic: renderer access for the snapshot dev hook.
+        .{ "gsk", "gsk4" },
     };
     inline for (gobject_imports) |import| {
         const name, const module = import;

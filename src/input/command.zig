@@ -703,6 +703,54 @@ fn actionCommands(action: Action.Key) []const Command {
             .description = i18n.N_("Quit the application."),
         }},
 
+        .agentic => comptime &.{
+            .{
+                .action = .{ .agentic = "sidebar" },
+                .title = i18n.N_("Agentic: Toggle Sidebar"),
+                .description = i18n.N_("Show or hide the agents, files, changes, GitHub and usage sidebar."),
+            },
+            .{
+                .action = .{ .agentic = "new-agent" },
+                .title = i18n.N_("Agentic: Start Agent"),
+                .description = i18n.N_("Start the default coding agent in a new tab."),
+            },
+            .{
+                .action = .{ .agentic = "agents" },
+                .title = i18n.N_("Agentic: Agents"),
+                .description = i18n.N_("Show agent launchers, running sessions and worktrees."),
+            },
+            .{
+                .action = .{ .agentic = "files" },
+                .title = i18n.N_("Agentic: Files"),
+                .description = i18n.N_("Browse the project files."),
+            },
+            .{
+                .action = .{ .agentic = "changes" },
+                .title = i18n.N_("Agentic: Review Changes"),
+                .description = i18n.N_("Show git changes and review diffs."),
+            },
+            .{
+                .action = .{ .agentic = "github" },
+                .title = i18n.N_("Agentic: GitHub"),
+                .description = i18n.N_("Show pull requests, issues and checks."),
+            },
+            .{
+                .action = .{ .agentic = "usage" },
+                .title = i18n.N_("Agentic: Usage"),
+                .description = i18n.N_("Show Claude Code token usage and estimated cost."),
+            },
+            .{
+                .action = .{ .agentic = "browser" },
+                .title = i18n.N_("Agentic: Toggle Browser"),
+                .description = i18n.N_("Show or hide the built-in browser pane."),
+            },
+            .{
+                .action = .{ .agentic = "review" },
+                .title = i18n.N_("Agentic: Toggle Review Pane"),
+                .description = i18n.N_("Show or hide the diff and file preview pane."),
+            },
+        },
+
         .text => comptime &.{.{
             .action = .{ .text = "👻" },
             .title = i18n.N_("Ghostty"),

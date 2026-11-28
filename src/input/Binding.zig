@@ -622,6 +622,20 @@ pub const Action = union(enum) {
     /// If the title is empty, the tab title override is cleared.
     set_tab_title: []const u8,
 
+    /// Agentic workspace commands (GTK only). The argument is one of:
+    ///
+    ///   * `sidebar` - Toggle the agentic sidebar.
+    ///   * `agents`, `files`, `changes`, `github`, `usage` - Show that
+    ///     sidebar page.
+    ///   * `browser` - Toggle the built-in browser pane.
+    ///   * `review` - Toggle the review (diff/preview) pane.
+    ///   * `pane` - Toggle the side pane.
+    ///   * `new-agent` - Start the default agent in a new tab.
+    ///   * `refresh` - Refresh all agentic panels.
+    ///
+    /// Example: `keybind = ctrl+shift+b=agentic:sidebar`
+    agentic: []const u8,
+
     /// Set the title for the current focused window.
     ///
     /// If the title is empty, the tab title override is cleared.
@@ -1403,6 +1417,7 @@ pub const Action = union(enum) {
             .set_surface_title,
             .set_tab_title,
             .set_window_title,
+            .agentic,
             .clear_screen,
             .select_all,
             .scroll_to_top,

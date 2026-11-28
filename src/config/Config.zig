@@ -2312,6 +2312,41 @@ keybind: Keybinds = .{},
 ///   * `end` - Insert the new tab at the end of the tab list.
 @"window-new-tab-position": WindowNewTabPosition = .current,
 
+/// Show the agentic sidebar (Agents, Files, Changes, GitHub, Usage) when a
+/// window opens. The sidebar can always be toggled with the header bar
+/// button or the `agentic:sidebar` keybind action. GTK only.
+@"agentic-sidebar": bool = false,
+
+/// Which links clicked in the terminal open in the built-in browser pane
+/// instead of the system browser. Requires WebKitGTK 6 at runtime; when it
+/// is missing links always open externally. GTK only. Valid values:
+///
+///   * `never` - Always use the system browser.
+///   * `localhost` - Open `http(s)://localhost`, `127.0.0.1`, `0.0.0.0`
+///     and `[::1]` URLs (dev servers) in the pane.
+///   * `always` - Open every http(s) link in the pane.
+@"agentic-browser-links": AgenticBrowserLinks = .localhost,
+
+/// agentic: while the agentic sidebar is shown, hide the horizontal tab
+/// bar. The sidebar's Agents page lists every tab with its agent status
+/// (Warp-style vertical tabs). Only applies to `gtk-titlebar-style =
+/// native`.
+@"agentic-vertical-tabs": bool = true,
+
+/// agentic: restyle the window chrome (header bar, sidebar, panes and
+/// status bar) so it blends with the terminal's background and
+/// foreground colors.
+@"agentic-chrome": bool = true,
+
+/// Extra agent launchers for the Agents page of the agentic sidebar, in the
+/// form `Name=command`. Can be repeated. The command runs through your
+/// shell in the project root. Listed before the built-in agents (Claude
+/// Code, Codex, Gemini CLI, OpenCode, …), and the first entry is the
+/// default agent used by `agentic:new-agent` and "fix with agent".
+///
+/// Example: `agent = Claude (yolo)=claude --dangerously-skip-permissions`
+agent: RepeatableString = .{},
+
 /// Whether to show the tab bar.
 ///
 /// Valid values:
@@ -9496,6 +9531,13 @@ pub const WindowSaveState = enum {
 pub const WindowNewTabPosition = enum {
     current,
     end,
+};
+
+/// See agentic-browser-links
+pub const AgenticBrowserLinks = enum {
+    never,
+    localhost,
+    always,
 };
 
 /// See macos-dock-drop-behavior

@@ -40,6 +40,7 @@ const Config = @import("config.zig").Config;
 const Surface = @import("surface.zig").Surface;
 const SplitTree = @import("split_tree.zig").SplitTree;
 const Window = @import("window.zig").Window;
+const agentic_mod = @import("../agentic/main.zig");
 const Tab = @import("tab.zig").Tab;
 const CloseConfirmationDialog = @import("close_confirmation_dialog.zig").CloseConfirmationDialog;
 const ConfigErrorsDialog = @import("config_errors_dialog.zig").ConfigErrorsDialog;
@@ -748,7 +749,7 @@ pub const Application = extern struct {
 
             .open_config => return Action.openConfig(self, value),
 
-            .open_url => Action.openUrl(self, value),
+            .open_url => if (!Action.agenticOpenUrl(target, value)) Action.openUrl(self, value),
 
             .pwd => Action.pwd(target, value),
 
@@ -769,6 +770,8 @@ pub const Application = extern struct {
             .resize_split => return Action.resizeSplit(target, value),
 
             .resize_window => return Action.resizeWindow(target, value),
+
+            .agentic => return Action.agentic(target, value),
 
             .ring_bell => Action.ringBell(target),
 
@@ -1032,6 +1035,23 @@ pub const Application = extern struct {
             }),
             else => {},
         }
+
+        // agentic: the terminal palette, used to derive the agentic
+        // chrome colors (see `.agentic-chrome` in style.css).
+        try writer.print(
+            \\:root {{
+            \\  --agentic-term-bg: rgb({d},{d},{d});
+            \\  --agentic-term-fg: rgb({d},{d},{d});
+            \\}}
+            \\
+        , .{
+            config.background.r,
+            config.background.g,
+            config.background.b,
+            config.foreground.r,
+            config.foreground.g,
+            config.foreground.b,
+        });
 
         const unfocused_fill: CoreConfig.Color = config.@"unfocused-split-fill" orelse config.background;
 
@@ -2666,6 +2686,48 @@ const Action = struct {
             },
         }
 
+        return true;
+    }
+
+    /// agentic: dispatch an `agentic:<command>` binding to the window.
+    pub fn agentic(
+        target: apprt.Target,
+        value: apprt.action.Agentic,
+    ) bool {
+        const core = switch (target) {
+            .app => return false,
+            .surface => |v| v,
+        };
+        const surface = core.rt_surface.gobj();
+        const window = ext.getAncestor(Window, surface.as(gtk.Widget)) orelse return false;
+        const ag = window.getAgentic() orelse return false;
+        return ag.command(value.command);
+    }
+
+    /// agentic: route http(s) links to the window's built-in browser pane
+    /// according to `agentic-browser-links`. Returns true if handled.
+    pub fn agenticOpenUrl(
+        target: apprt.Target,
+        value: apprt.action.OpenUrl,
+    ) bool {
+        const core = switch (target) {
+            .app => return false,
+            .surface => |v| v,
+        };
+        const url = value.url;
+        if (!std.mem.startsWith(u8, url, "http://") and
+            !std.mem.startsWith(u8, url, "https://")) return false;
+        const surface = core.rt_surface.gobj();
+        const window = ext.getAncestor(Window, surface.as(gtk.Widget)) orelse return false;
+        const config = window.getConfig() orelse return false;
+        switch (config.get().@"agentic-browser-links") {
+            .never => return false,
+            .localhost => if (!agentic_mod.browser.isLocalUrl(url)) return false,
+            .always => {},
+        }
+        if (!agentic_mod.browser.available()) return false;
+        const ag = window.getAgentic() orelse return false;
+        ag.openUrl(url);
         return true;
     }
 

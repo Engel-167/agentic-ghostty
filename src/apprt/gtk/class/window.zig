@@ -30,6 +30,7 @@ const CommandPalette = @import("command_palette.zig").CommandPalette;
 const WeakRef = @import("../weak_ref.zig").WeakRef;
 const TitleDialog = @import("title_dialog.zig").TitleDialog;
 const Overrides = @import("Overrides.zig");
+const agentic = @import("../agentic/main.zig");
 
 const log = std.log.scoped(.gtk_ghostty_window);
 
@@ -300,6 +301,16 @@ pub const Window = extern struct {
         tab_view: *adw.TabView,
         toolbar: *adw.ToolbarView,
         toast_overlay: *adw.ToastOverlay,
+        agentic_split: *adw.OverlaySplitView,
+        agentic_paned: *gtk.Paned,
+        agentic_pane_slot: *adw.Bin,
+        agentic_status_slot: *adw.Bin,
+        agentic_profile_slot: *adw.Bin,
+        /// agentic: hide the tab bar (vertical tabs live in the sidebar).
+        agentic_hide_tabs: bool = false,
+
+        /// agentic: per-window workspace (sidebar + side pane).
+        agentic: ?*agentic.Agentic = null,
 
         pub var offset: c_int = 0;
     };
@@ -363,6 +374,17 @@ pub const Window = extern struct {
         // Initialize our actions
         self.initActionMap();
 
+        // agentic: build the sidebar and side pane.
+        priv.agentic = agentic.Agentic.create(
+            self,
+            priv.agentic_split,
+            priv.agentic_paned,
+            priv.agentic_pane_slot,
+            priv.agentic_status_slot,
+            priv.agentic_profile_slot,
+        );
+        if (config.@"agentic-sidebar") priv.agentic_split.setShowSidebar(1);
+
         // Start states based on config.
         if (config.maximize) self.as(gtk.Window).maximize();
         if (config.fullscreen != .false) self.as(gtk.Window).fullscreen();
@@ -413,6 +435,7 @@ pub const Window = extern struct {
             // TODO: accept the surface that toggled the command palette
             .init("toggle-command-palette", actionToggleCommandPalette, null),
             .init("toggle-inspector", actionToggleInspector, null),
+            .init("agentic", actionAgentic, s_variant_type),
         };
 
         ext.actions.add(Self, self, &actions);
@@ -939,6 +962,77 @@ pub const Window = extern struct {
         return self.private().tab_view;
     }
 
+    //---------------------------------------------------------------
+    // agentic hooks
+
+    /// The agentic workspace of this window, if any.
+    pub fn getAgentic(self: *Self) ?*agentic.Agentic {
+        return self.private().agentic;
+    }
+
+    /// Open a new tab, optionally running `command` through the shell in
+    /// `cwd`, with a fixed title. Returns the new page.
+    pub fn agenticNewTab(
+        self: *Self,
+        command: ?[:0]const u8,
+        cwd: ?[:0]const u8,
+        title: ?[:0]const u8,
+    ) *adw.TabPage {
+        const parent = if (self.getActiveSurface()) |v| v.core() else null;
+        return self.newTabPage(parent, .tab, .{
+            .command = if (command) |c| .{ .shell = c } else null,
+            .shell_integration = null,
+            .working_directory = cwd,
+            .title = title,
+        });
+    }
+
+    /// Split the active terminal to the right, running `command`.
+    /// Returns false if there is no active tab to split.
+    pub fn agenticNewSplit(
+        self: *Self,
+        command: [:0]const u8,
+        cwd: ?[:0]const u8,
+    ) bool {
+        const tab = self.getSelectedTab() orelse return false;
+        const surface = tab.getActiveSurface() orelse return false;
+        const tree = tab.getSplitTree();
+        tree.newSplit(.right, surface, .{
+            .command = .{ .shell = command },
+            .shell_integration = null,
+            .working_directory = cwd,
+            .title = null,
+        }) catch return false;
+        return true;
+    }
+
+    /// Called when the agentic sidebar is shown or hidden: with
+    /// `agentic-vertical-tabs` the sidebar's tab list replaces the tab bar.
+    pub fn agenticSidebarShown(self: *Self, shown: bool) void {
+        const priv = self.private();
+        const config = if (priv.config) |v| v.get() else return;
+        const hide = shown and config.@"agentic-vertical-tabs";
+        if (priv.agentic_hide_tabs == hide) return;
+        priv.agentic_hide_tabs = hide;
+        self.as(gobject.Object).notifyByPspec(properties.@"tabs-visible".impl.param_spec);
+    }
+
+    pub fn agenticToast(self: *Self, title: [:0]const u8) void {
+        self.addToast(title);
+    }
+
+    fn actionAgentic(
+        _: *gio.SimpleAction,
+        param_: ?*glib.Variant,
+        self: *Window,
+    ) callconv(.c) void {
+        const param = param_ orelse return;
+        var str: ?[*:0]const u8 = null;
+        param.get("&s", &str);
+        const a = self.private().agentic orelse return;
+        _ = a.command(std.mem.span(str orelse return));
+    }
+
     /// Get the current window decoration value for this window.
     pub fn getWindowDecoration(self: *Self) configpkg.WindowDecoration {
         const priv = self.private();
@@ -1136,6 +1230,7 @@ pub const Window = extern struct {
                 return true;
             },
             .native => {
+                if (priv.agentic_hide_tabs) return false;
                 return switch (config.@"window-show-tab-bar") {
                     .always, .auto => true,
                     .never => false,
@@ -1434,6 +1529,11 @@ pub const Window = extern struct {
         }
 
         priv.command_palette.deinit();
+
+        if (priv.agentic) |a| {
+            a.destroy();
+            priv.agentic = null;
+        }
 
         if (priv.config) |v| {
             v.unref();
@@ -2344,6 +2444,11 @@ pub const Window = extern struct {
             class.bindTemplateChildPrivate("tab_view", .{});
             class.bindTemplateChildPrivate("toolbar", .{});
             class.bindTemplateChildPrivate("toast_overlay", .{});
+            class.bindTemplateChildPrivate("agentic_split", .{});
+            class.bindTemplateChildPrivate("agentic_paned", .{});
+            class.bindTemplateChildPrivate("agentic_pane_slot", .{});
+            class.bindTemplateChildPrivate("agentic_status_slot", .{});
+            class.bindTemplateChildPrivate("agentic_profile_slot", .{});
 
             // Template Callbacks
             class.bindTemplateCallback("realize", &windowRealize);

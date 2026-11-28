@@ -55,6 +55,15 @@ template $GhosttyWindow: Adw.ApplicationWindow {
         };
 
         [start]
+        Gtk.ToggleButton {
+          icon-name: "sidebar-show-symbolic";
+          tooltip-text: _("Agentic Sidebar");
+          active: bind agentic_split.show-sidebar bidirectional;
+          can-focus: false;
+          focus-on-click: false;
+        }
+
+        [start]
         Adw.SplitButton {
           clicked => $new_tab();
           icon-name: "tab-new-symbolic";
@@ -67,6 +76,24 @@ template $GhosttyWindow: Adw.ApplicationWindow {
 
         [end]
         Gtk.Box {
+          Gtk.Button {
+            icon-name: "agentic-globe-symbolic";
+            tooltip-text: _("Toggle Browser Pane");
+            action-name: "win.agentic";
+            action-target: "'browser'";
+            can-focus: false;
+            focus-on-click: false;
+          }
+
+          Gtk.Button {
+            icon-name: "agentic-code-review-symbolic";
+            tooltip-text: _("Toggle Review Pane");
+            action-name: "win.agentic";
+            action-target: "'review'";
+            can-focus: false;
+            focus-on-click: false;
+          }
+
           Gtk.ToggleButton {
             icon-name: "view-grid-symbolic";
             tooltip-text: _("View Open Tabs");
@@ -81,6 +108,11 @@ template $GhosttyWindow: Adw.ApplicationWindow {
             menu-model: main_menu;
             tooltip-text: _("Main Menu");
             can-focus: false;
+          }
+
+          // agentic: GitHub avatar + profile popover.
+          Adw.Bin agentic_profile_slot {
+            margin-start: 4;
           }
         }
       }
@@ -100,6 +132,18 @@ template $GhosttyWindow: Adw.ApplicationWindow {
 
           Gtk.WindowControls {
             side: start;
+          }
+
+          Gtk.ToggleButton {
+            styles [
+              "flat",
+            ]
+
+            icon-name: "sidebar-show-symbolic";
+            tooltip-text: _("Agentic Sidebar");
+            active: bind agentic_split.show-sidebar bidirectional;
+            can-focus: false;
+            focus-on-click: false;
           }
 
           Adw.SplitButton {
@@ -159,19 +203,46 @@ template $GhosttyWindow: Adw.ApplicationWindow {
           visible: bind template.debug;
         }
 
-        Adw.ToastOverlay toast_overlay {
-          Adw.TabView tab_view {
-            notify::n-pages => $notify_n_pages();
-            notify::selected-page => $notify_selected_page();
-            close-page => $close_page();
-            page-attached => $page_attached();
-            page-detached => $page_detached();
-            create-window => $tab_create_window();
-            setup-menu => $setup_tab_menu();
-            menu-model: tab_context_menu;
-            shortcuts: none;
-          }
+        // agentic: sidebar (Agents/Files/Changes/GitHub/Usage) on the
+        // left, review/browser pane on the right. Populated in code by
+        // src/apprt/gtk/agentic/main.zig.
+        Adw.OverlaySplitView agentic_split {
+          vexpand: true;
+          show-sidebar: false;
+          sidebar-position: start;
+          min-sidebar-width: 260;
+          max-sidebar-width: 420;
+          sidebar-width-fraction: 0.24;
+
+          content: Gtk.Paned agentic_paned {
+            orientation: horizontal;
+            shrink-start-child: false;
+            shrink-end-child: false;
+            resize-end-child: false;
+            wide-handle: false;
+
+            start-child: Adw.ToastOverlay toast_overlay {
+              Adw.TabView tab_view {
+                notify::n-pages => $notify_n_pages();
+                notify::selected-page => $notify_selected_page();
+                close-page => $close_page();
+                page-attached => $page_attached();
+                page-detached => $page_detached();
+                create-window => $tab_create_window();
+                setup-menu => $setup_tab_menu();
+                menu-model: tab_context_menu;
+                shortcuts: none;
+              }
+            };
+
+            end-child: Adw.Bin agentic_pane_slot {
+              visible: false;
+            };
+          };
         }
+
+        // agentic: status bar (cwd, branch, agents, spend).
+        Adw.Bin agentic_status_slot {}
       }
     }
   };
@@ -294,6 +365,46 @@ menu main_menu {
     item {
       label: _("Command Palette");
       action: "win.toggle-command-palette";
+    }
+
+    submenu {
+      label: _("Agentic");
+
+      item {
+        label: _("Toggle Sidebar");
+        action: "win.agentic";
+        target: "sidebar";
+      }
+
+      item {
+        label: _("Start Agent");
+        action: "win.agentic";
+        target: "new-agent";
+      }
+
+      item {
+        label: _("Review Changes");
+        action: "win.agentic";
+        target: "changes";
+      }
+
+      item {
+        label: _("Browser Pane");
+        action: "win.agentic";
+        target: "browser";
+      }
+
+      item {
+        label: _("GitHub");
+        action: "win.agentic";
+        target: "github";
+      }
+
+      item {
+        label: _("Usage");
+        action: "win.agentic";
+        target: "usage";
+      }
     }
 
     item {

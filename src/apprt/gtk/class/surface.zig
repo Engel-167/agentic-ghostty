@@ -682,6 +682,10 @@ pub const Surface = extern struct {
         /// True when the child has exited.
         child_exited: bool = false,
 
+        /// agentic: count of desktop notifications sent (see
+        /// agenticNotificationCount).
+        agentic_notifications: u32 = 0,
+
         // Progress bar
         progress_bar_timer: ?c_uint = null,
 
@@ -1766,12 +1770,24 @@ pub const Surface = extern struct {
             return;
         }
 
+        priv.agentic_notifications +%= 1;
         priv.desktop_notifications.send(
             app.allocator(),
             priv.focused,
             title,
             body,
         );
+    }
+
+    /// agentic: number of desktop notifications (OSC 9/777) this surface
+    /// has sent. Agents use these to signal they need input.
+    pub fn agenticNotificationCount(self: *Self) u32 {
+        return self.private().agentic_notifications;
+    }
+
+    /// agentic: whether the child process has exited.
+    pub fn getChildExited(self: *Self) bool {
+        return self.private().child_exited;
     }
 
     fn clearDesktopNotifications(self: *Self) void {

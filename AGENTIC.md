@@ -1,0 +1,109 @@
+# Agentic Ghostty
+
+A personal fork of [Ghostty](https://github.com/ghostty-org/ghostty) (based on
+`v1.4.0`, branch `agentic`) that adds a workspace around the terminal for
+working with coding agents (Claude Code, Codex, Gemini CLI, OpenCode, Aider…).
+
+The terminal core (VT parser, renderer, font stack, image protocols) is
+untouched. Everything new lives in the GTK app runtime under
+`src/apprt/gtk/agentic/`, plus a small number of hooks in upstream files so the
+fork stays rebaseable.
+
+> This fork is **not** intended to be upstreamed. Ghostty's
+> [AI_POLICY.md](AI_POLICY.md) applies to outside contributions.
+
+## Look and feel
+
+The workspace UI follows the design language of Warp and Terax: neutral
+chrome derived from your terminal theme (`background`/`foreground`), hairline
+borders, dense type, monospace for paths and numbers, and Octicons-based
+symbolic icons (`src/apprt/gtk/agentic/icons`, MIT, see `LICENSE-octicons`).
+
+- **Sidebar**: project header (repo, branch, `+adds −dels`), pages, and a
+  bottom activity bar with badges.
+- **Vertical tabs**: the Agents page lists every tab, Warp-style: an agent
+  avatar with a status badge (working / needs input / done / exited), the
+  branch and folder, and elapsed time. While the sidebar is open the
+  horizontal tab bar is hidden (`agentic-vertical-tabs`).
+- **Composer**: "Ask Claude Code to…" with an agent picker and a worktree
+  toggle.
+- **Profile**: your GitHub avatar in the top-right corner of the header bar.
+  Click it for a popover with your stats for the current project.
+- **Status bar**: cwd breadcrumbs, branch and diff stats, agent counts,
+  today's spend, and review/browser pane toggles.
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| **Sidebar** | Toggleable left sidebar (headerbar button, *Agentic* menu, command palette or a keybind) with pages: Agents, Files, Changes, GitHub, Usage. Follows the working directory of the focused terminal. |
+| **Agents** | One-click launchers for agent CLIs found on `$PATH` (each opens in its own tab, titled and marked). Optional *run in a new git worktree* for parallel agents. Live list of agent tabs (launched here, or detected by their title) with status: working (spinner on the tab), needs input (bell or OSC 9/777 notification; badge + tab indicator until you look at it), idle, exited. Click to jump. Worktree list with terminal / agent / diff-vs-base / remove actions. |
+| **Files** | Lazy file tree of the project root (git root of the focused terminal's cwd). Activate a file to preview it in the side pane; *Open in editor* opens `$EDITOR` in a split; *Insert path* types the path into the terminal (handy for `@file` mentions). Fuzzy file search (`git ls-files`), right-click menu, hidden-file toggle. |
+| **Review pane** | Diffs with a line-number gutter, file headers and hunk bands; file previews with line numbers. **Ask agent** pastes a question about what is shown (with the file as context) into the selected or most recent agent tab, or starts one. |
+| **Changes** | `git status` view with staged/unstaged files, per-file and whole-tree diff review with colouring, stage / unstage / discard (untracked files go to the trash), commit box with an AI-generated message (`claude -p`), push. Refreshes live while visible. |
+| **GitHub** | Uses the `gh` CLI (OAuth via `gh auth login --web`). Shows auth state, PRs and issues of the current repo, checks of the current branch. Actions: view PR diff in the review pane, ask an agent to review it, checkout, open in the built-in browser, create PR, fix failing checks or an issue with an agent in a new worktree. |
+| **Browser pane** | Built-in WebKitGTK 6 browser on the right side, with a dev-server picker (listening localhost ports), loaded on demand with `dlopen` so Ghostty still starts without WebKit installed. Optionally opens `localhost` links clicked in the terminal (dev servers started by agents). |
+| **Profile** | Header-bar avatar (from `gh api user`, cached in `~/.cache/ghostty/agentic/avatar`). Its popover shows your GitHub identity and your contributions to the current project: commits, lines added/removed, files touched, a 26-week contribution grid with streak, first/last commit and share of all commits (local git, matched on your git email and GitHub noreply address, honours `.mailmap`), the codebase size and top languages (`git grep -c`), your PRs/merged/issues/reviews in the GitHub repo and your GitHub contributions over the last year (one GraphQL call). Works offline/without `gh` with the local stats only. |
+| **Usage** | Token usage and estimated cost for Claude Code (from `~/.claude/projects/**/*.jsonl`): today, current 5h block, last 7 days, this month, per model and per project, estimated at API list prices. |
+
+## Building
+
+Requirements (Arch / CachyOS package names): `gtk4 libadwaita blueprint-compiler
+webkitgtk-6.0` (browser, optional at runtime), `git`, `github-cli` (GitHub page,
+optional). Zig `0.17.0` (`mise use zig@0.17.0`).
+
+```sh
+zig build -Doptimize=ReleaseFast
+./zig-out/bin/ghostty
+```
+
+## Configuration
+
+All options go in the normal Ghostty config file.
+
+```ini
+# Show the agentic sidebar when a window opens
+agentic-sidebar = true
+# Open links clicked in the terminal in the built-in browser:
+#   never | localhost | always
+agentic-browser-links = localhost
+# Hide the horizontal tab bar while the sidebar (with its tab list) is open
+agentic-vertical-tabs = true
+# Restyle the window chrome to blend with the terminal colors
+agentic-chrome = true
+# Extra agent launchers (repeatable): name=command
+agent = Claude=claude
+agent = Claude (yolo)=claude --dangerously-skip-permissions
+```
+
+Everything is reachable from the headerbar buttons, the main menu's *Agentic*
+submenu and the command palette. No keybinds are bound by default (to avoid
+clashing with Ghostty's own defaults, e.g. `ctrl+shift+o` is *split right*);
+bind the `agentic:<command>` action yourself:
+
+```ini
+keybind = ctrl+shift+b=agentic:sidebar
+keybind = ctrl+alt+a=agentic:new-agent
+keybind = ctrl+alt+g=agentic:changes
+keybind = ctrl+alt+w=agentic:browser
+```
+
+| Command | Effect |
+| --- | --- |
+| `sidebar` | toggle the sidebar |
+| `agents` / `files` / `changes` / `github` / `usage` | show that sidebar page |
+| `browser` / `review` | toggle the browser / review pane |
+| `pane` | toggle the right pane |
+| `new-agent` | launch the default (first) agent in a new tab |
+| `refresh` | re-read git state |
+
+## Developer notes
+
+- Tests: `zig build test -Dtest-filter=agentic`.
+- Visual testing without a screenshot tool: set `AGENTIC_SNAPSHOT=/tmp/shot`
+  (and optionally `AGENTIC_SNAPSHOT_STEPS="changes;@reviewall;usage;@profile"`,
+  `AGENTIC_SNAPSHOT_QUIT=1`); the first window runs each step and renders
+  itself to `/tmp/shot-<n>-<step>.png`. See `src/apprt/gtk/agentic/snapshot.zig`.
+- Fork fix outside the GTK runtime: `src/termio/Exec.zig` copies `-c` shell
+  commands into the exec arena (upstream referenced memory freed right after
+  surface init, so `command`-override tabs could exec garbage).

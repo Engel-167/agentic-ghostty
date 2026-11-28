@@ -5326,6 +5326,16 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             );
         },
 
+        .agentic => |v| {
+            const cmd = try self.alloc.dupeSentinel(u8, v, 0);
+            defer self.alloc.free(cmd);
+            return try self.rt_app.performAction(
+                .{ .surface = self },
+                .agentic,
+                .{ .command = cmd },
+            );
+        },
+
         .set_tab_title => |v| {
             const title = try self.alloc.dupeSentinel(u8, v, 0);
             defer self.alloc.free(title);

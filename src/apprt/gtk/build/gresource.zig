@@ -59,6 +59,78 @@ pub const blueprints: []const Blueprint = &.{
     .{ .major = 1, .minor = 5, .name = "title-dialog" },
 };
 
+/// agentic: symbolic icons (Octicons, MIT, see
+/// src/apprt/gtk/agentic/icons/LICENSE-octicons), served from the app's
+/// resource icon path as `agentic-<name>-symbolic`.
+pub const agentic_icons_path = "src/apprt/gtk/agentic/icons";
+pub const agentic_icons = [_][]const u8{
+    "alert-fill",
+    "arrow-down",
+    "arrow-up",
+    "browser",
+    "calendar",
+    "check",
+    "check-circle-fill",
+    "chevron-down",
+    "chevron-right",
+    "clock",
+    "code-review",
+    "comment",
+    "copy",
+    "diff",
+    "dot-fill",
+    "eye",
+    "eye-closed",
+    "file",
+    "file-code",
+    "file-diff",
+    "file-directory",
+    "file-directory-open-fill",
+    "file-media",
+    "flame",
+    "fold",
+    "git-branch",
+    "git-commit",
+    "git-merge",
+    "git-pull-request",
+    "globe",
+    "graph",
+    "home",
+    "hourglass",
+    "hubot",
+    "issue-opened",
+    "kebab-horizontal",
+    "link-external",
+    "mark-github",
+    "markdown",
+    "pencil",
+    "people",
+    "person",
+    "plus",
+    "pulse",
+    "reply",
+    "repo",
+    "repo-forked",
+    "rocket",
+    "screen-full",
+    "search",
+    "server",
+    "sidebar-collapse",
+    "sidebar-expand",
+    "sparkle-fill",
+    "star",
+    "stop",
+    "sync",
+    "terminal",
+    "trash",
+    "undo",
+    "upload",
+    "workflow",
+    "x",
+    "x-circle-fill",
+    "zap",
+};
+
 /// CSS files in css_path
 pub const css = [_][]const u8{
     "style.css",
@@ -73,7 +145,8 @@ pub const Blueprint = struct {
 /// The list of filepaths that we depend on. Used for the build
 /// system to have proper caching.
 pub const file_inputs = deps: {
-    const total = (icon_sizes.len * 2) + blueprints.len + css.len;
+    @setEvalBranchQuota(200_000);
+    const total = (icon_sizes.len * 2) + blueprints.len + css.len + agentic_icons.len;
     var deps: [total][]const u8 = undefined;
     var index: usize = 0;
     for (icon_sizes) |size| {
@@ -92,6 +165,10 @@ pub const file_inputs = deps: {
     }
     for (css) |name| {
         deps[index] = std.fmt.comptimePrint("{s}/{s}", .{ css_path, name });
+        index += 1;
+    }
+    for (agentic_icons) |name| {
+        deps[index] = std.fmt.comptimePrint("{s}/agentic-{s}-symbolic.svg", .{ agentic_icons_path, name });
         index += 1;
     }
     break :deps deps;
@@ -150,6 +227,7 @@ pub fn main(init: std.process.Init) !void {
 /// specified by `icon_sizes` in `images/icons/`. They are asserted to exist
 /// by trying to access the file.
 fn genIcons(io: std.Io, writer: *std.Io.Writer) !void {
+    @setEvalBranchQuota(200_000);
     try writer.print(
         \\  <gresource prefix="{s}/icons">
         \\
@@ -182,6 +260,15 @@ fn genIcons(io: std.Io, writer: *std.Io.Writer) !void {
                 .{ alias, build_info.base_application_id, source },
             );
         }
+    }
+
+    inline for (agentic_icons) |name| {
+        const source = std.fmt.comptimePrint("{s}/agentic-{s}-symbolic.svg", .{ agentic_icons_path, name });
+        try cwd.access(io, source, .{});
+        try writer.print(
+            \\    <file compressed="true" preprocess="xml-stripblanks" alias="scalable/actions/agentic-{s}-symbolic.svg">{s}</file>
+            \\
+        , .{ name, source });
     }
 
     try writer.writeAll(
