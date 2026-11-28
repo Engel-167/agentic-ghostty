@@ -18,6 +18,7 @@ The workspace UI follows the design language of Warp and Terax: neutral
 chrome derived from your terminal theme (`background`/`foreground`), hairline
 borders, dense type, monospace for paths and numbers, and Octicons-based
 symbolic icons (`src/apprt/gtk/agentic/icons`, MIT, see `LICENSE-octicons`).
+Styles live in `src/apprt/gtk/agentic/style.css` (served as `agentic.css`).
 
 - **Sidebar**: project header (repo, branch, `+adds −dels`), pages, and a
   bottom activity bar with badges.
@@ -104,6 +105,88 @@ keybind = ctrl+alt+w=agentic:browser
   (and optionally `AGENTIC_SNAPSHOT_STEPS="changes;@reviewall;usage;@profile"`,
   `AGENTIC_SNAPSHOT_QUIT=1`); the first window runs each step and renders
   itself to `/tmp/shot-<n>-<step>.png`. See `src/apprt/gtk/agentic/snapshot.zig`.
+- Snapshot step `@profile` opens the profile popover (rendered to a
+  separate `-popover.png`).
 - Fork fix outside the GTK runtime: `src/termio/Exec.zig` copies `-c` shell
   commands into the exec arena (upstream referenced memory freed right after
   surface init, so `command`-override tabs could exec garbage).
+
+## Fork maintenance
+
+### Repository layout
+
+| Remote | Repository | Role |
+| --- | --- | --- |
+| `origin` | `Engel-167/agentic-ghostty` (GitHub fork) | where this fork is pushed |
+| `upstream` | `ghostty-org/ghostty` | the original project, fetch only |
+
+| Branch | Contents | Rule |
+| --- | --- | --- |
+| `main` | exact mirror of `upstream/main` | never commit here; update with `scripts/agentic/sync-upstream.sh --mirror` or GitHub's *Sync fork* |
+| `agentic` (default) | an upstream release + the agentic layer | everything you run and build on |
+| `feat/*` | work in progress | branch off `agentic`, merge back into it |
+| `sync/*` | temporary upstream integrations | created by the sync script, fast-forwarded into `agentic`, then deleted |
+
+### Keeping the fork thin
+
+Upstream merges stay easy as long as the fork mostly *adds* files:
+
+1. New code goes in fork-owned paths: `src/apprt/gtk/agentic/` (Zig, CSS,
+   icons), `scripts/agentic/`, `AGENTIC.md`. These never conflict.
+2. Upstream files only get small hooks, each marked with an `agentic:`
+   comment: a field, a call into `agentic/`, a template slot, a config
+   option. Put logic in `agentic/` and call it from a one-line hook.
+3. Config options are prefixed `agentic-`, keybind actions use
+   `agentic:<command>`.
+4. Fixes to upstream bugs are separate commits with upstream's subject
+   style (e.g. `termio: …`), so they can be dropped cleanly once upstream
+   fixes them.
+
+`scripts/agentic/sync-upstream.sh --hooks` lists the upstream files the fork
+touches (the only places conflicts can happen). Today:
+`window.blp`, `window.zig`, `application.zig`, `surface.zig`, `Surface.zig`,
+`Config.zig`, `action.zig`, `Binding.zig`, `command.zig`, `ghostty.h`,
+`gtk.zig`, `gresource.zig`, `SharedDeps.zig`, `Exec.zig`.
+
+### Pulling in upstream
+
+The fork follows upstream **releases** by default (stable, and what
+Ghostty's own packages ship); pass `main` to track development instead.
+
+```sh
+scripts/agentic/sync-upstream.sh          # latest release tag, e.g. v1.4.1
+scripts/agentic/sync-upstream.sh main     # or upstream main
+```
+
+The script fetches `upstream`, merges the ref into a new `sync/<ref>`
+branch cut from `agentic`, then builds and runs the agentic tests. If it
+passes, try the build and fast-forward:
+
+```sh
+git switch agentic && git merge --ff-only sync/v1.4.1 && git push origin agentic
+```
+
+On conflicts it stops and lists the files: keep upstream's version and
+re-apply the marked `agentic:` hooks, then `git commit --no-edit` and
+`scripts/agentic/sync-upstream.sh --verify`. `git rerere` is enabled, so a
+conflict you resolved once is resolved automatically the next time.
+
+Merges, not rebases: `agentic` is published, so its history is never
+rewritten. Check `minimum_zig_version` in `build.zig.zon` after a sync;
+upstream occasionally moves to a newer Zig (`mise use zig@<version>`).
+
+### Cherry-picking a single upstream fix
+
+When a fix lands on upstream `main` that you want before the next release:
+
+```sh
+git fetch upstream && git cherry-pick -x <sha>
+```
+
+`-x` records the origin, and the later release merge recognises the change.
+
+### CI
+
+GitHub disables Actions on forks until you enable them. Upstream's
+workflows need upstream's runners and secrets, so leave them off or add a
+fork-specific workflow under `.github/workflows/agentic-*.yml`.
