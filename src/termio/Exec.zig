@@ -2019,7 +2019,10 @@ fn execCommand(
                 try args.append(alloc, "-c");
             }
 
-            try args.append(alloc, v);
+            // Copy like the other branches do: `v` may point into a
+            // surface config that is freed once the surface is
+            // initialized, before the child execs.
+            try args.append(alloc, try alloc.dupeSentinel(u8, v, 0));
             break :shell try args.toOwnedSlice(alloc);
         },
     };
