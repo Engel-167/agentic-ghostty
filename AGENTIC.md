@@ -20,6 +20,11 @@ borders, dense type, monospace for paths and numbers, and Octicons-based
 symbolic icons (`src/apprt/gtk/agentic/icons`, MIT, see `LICENSE-octicons`).
 Styles live in `src/apprt/gtk/agentic/style.css` (served as `agentic.css`).
 
+- **Sidebar placement**: opening the sidebar never narrows the terminal
+  by default (narrowing re-wraps wide output such as fastfetch). The
+  window grows by the sidebar's width and shrinks back when it closes;
+  when it can't grow (maximized, fullscreen, tiled) the sidebar floats
+  over the terminal instead (`agentic-sidebar-mode`).
 - **Sidebar**: project header (repo, branch, `+adds −dels`), pages, and a
   bottom activity bar with badges.
 - **Vertical tabs**: the Agents page lists every tab, Warp-style: an agent
@@ -70,6 +75,9 @@ agentic-sidebar = true
 agentic-browser-links = localhost
 # Hide the horizontal tab bar while the sidebar (with its tab list) is open
 agentic-vertical-tabs = true
+# How the sidebar makes room: expand (widen the window, so the terminal
+# keeps its width; overlay when the window can't grow) | overlay | push
+agentic-sidebar-mode = expand
 # Restyle the window chrome to blend with the terminal colors
 agentic-chrome = true
 # Extra agent launchers (repeatable): name=command

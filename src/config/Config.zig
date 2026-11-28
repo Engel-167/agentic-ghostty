@@ -2333,6 +2333,21 @@ keybind: Keybinds = .{},
 /// native`.
 @"agentic-vertical-tabs": bool = true,
 
+/// agentic: how showing the sidebar makes room for itself. Narrowing the
+/// terminal re-wraps output that no longer fits (e.g. fastfetch), so by
+/// default the terminal keeps its width. Valid values:
+///
+///   * `expand` - widen the window by the sidebar's width while it is
+///     shown, and shrink it back when it is hidden. When the window can't
+///     grow (maximized, fullscreen, tiled, or no room left on the monitor)
+///     the sidebar overlays the terminal instead.
+///
+///   * `overlay` - the sidebar floats over the left of the terminal;
+///     clicking the terminal hides it.
+///
+///   * `push` - the terminal gets narrower.
+@"agentic-sidebar-mode": AgenticSidebarMode = .expand,
+
 /// agentic: restyle the window chrome (header bar, sidebar, panes and
 /// status bar) so it blends with the terminal's background and
 /// foreground colors.
@@ -9531,6 +9546,13 @@ pub const WindowSaveState = enum {
 pub const WindowNewTabPosition = enum {
     current,
     end,
+};
+
+/// See agentic-sidebar-mode
+pub const AgenticSidebarMode = enum {
+    expand,
+    overlay,
+    push,
 };
 
 /// See agentic-browser-links
