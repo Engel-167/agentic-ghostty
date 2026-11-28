@@ -6174,6 +6174,21 @@ fn clipboardTextContent(contents: []const terminal.clipboard.Content) ?[]const u
 /// Deny an in-flight clipboard request. This consumes the request: for
 /// request types whose protocol expects an answer, the denial reply is
 /// written to the pty.
+/// agentic: plain text of the last `n` rows of the active screen, used to
+/// spot agent TUIs' status lines ("esc to interrupt"). Caller frees.
+pub fn agenticScreenTail(self: *Surface, alloc: Allocator, n: u32) ![]const u8 {
+    self.renderer_state.mutex.lockUncancelable(global.io());
+    defer self.renderer_state.mutex.unlock(global.io());
+    const screen = self.io.terminal.screens.active;
+    const rows: u32 = screen.pages.rows;
+    const tl = screen.pages.pin(.{ .active = .{ .y = rows -| n } }) orelse return error.UnknownPoint;
+    const br = screen.pages.getBottomRight(.active) orelse return error.UnknownPoint;
+    var builder: std.Io.Writer.Allocating = .init(alloc);
+    defer builder.deinit();
+    try screen.dumpString(&builder.writer, .{ .tl = tl, .br = br, .unwrap = false });
+    return try builder.toOwnedSlice();
+}
+
 pub fn denyClipboardRequest(self: *Surface, req: apprt.ClipboardRequest) void {
     switch (req) {
         // A denied paste simply doesn't happen.

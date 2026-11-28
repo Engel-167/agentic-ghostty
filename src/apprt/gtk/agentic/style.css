@@ -761,3 +761,4 @@ popover button.agentic-primary image {
   background-color: var(--ag-bg);
   box-shadow: inset 1px 0 var(--ag-border-strong), -12px 0 32px rgba(0, 0, 0, 0.35);
 }
+.agentic-av-antigravity { background-image: linear-gradient(135deg, #4285f4 0%, #34a853 40%, #fbbc04 70%, #ea4335 100%); color: #ffffff; }

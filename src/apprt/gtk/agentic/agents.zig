@@ -33,6 +33,7 @@ pub const Spec = struct {
 pub const builtin = [_]Spec{
     .{ .name = "Claude Code", .command = "claude", .prompt_fmt = "claude {}", .binary = "claude", .icon = "starred-symbolic" },
     .{ .name = "Codex", .command = "codex", .prompt_fmt = "codex {}", .binary = "codex" },
+    .{ .name = "Antigravity", .command = "agy", .prompt_fmt = "agy -i {}", .binary = "agy" },
     .{ .name = "Gemini CLI", .command = "gemini", .prompt_fmt = "gemini -i {}", .binary = "gemini" },
     .{ .name = "OpenCode", .command = "opencode", .prompt_fmt = "opencode --prompt {}", .binary = "opencode" },
     .{ .name = "Amp", .command = "amp", .binary = "amp" },
@@ -106,6 +107,30 @@ pub fn titleActivity(title: []const u8) TitleActivity {
     };
 }
 
+/// Status-line hints agent TUIs show only while a turn runs: Claude Code
+/// and Codex "esc to interrupt", Gemini CLI and Antigravity "esc to cancel".
+pub fn screenLooksBusy(text: []const u8) bool {
+    const hints = [_][]const u8{ "esc to interrupt", "esc to cancel", "esc interrupt" };
+    for (hints) |h| if (std.ascii.findIgnoreCase(text, h) != null) return true;
+    return false;
+}
+
+/// Whether the agent in `sf` is working: its title marker when it has one
+/// (authoritative), otherwise an OSC 9;4 progress report or the status
+/// line at the bottom of its screen.
+fn sessionBusy(sf: *Surface, title: []const u8, ms_since_change: i64) bool {
+    switch (titleActivity(title)) {
+        .busy => return true,
+        .idle => return false,
+        .animated => return ms_since_change < 3000,
+        .none => {},
+    }
+    if (sf.agenticProgressBusy()) return true;
+    const tail = sf.agenticScreenTail(alloc, 12) orelse return false;
+    defer alloc.free(tail);
+    return screenLooksBusy(tail);
+}
+
 /// Busy now: an explicit busy marker, or an animated one that changed
 /// within the last few seconds.
 fn titleBusy(title: []const u8, ms_since_change: i64) bool {
@@ -116,13 +141,52 @@ fn titleBusy(title: []const u8, ms_since_change: i64) bool {
     };
 }
 
+/// Which agent a tab is running, judging by its title (for tabs not
+/// launched from the sidebar). Null for ordinary tabs.
+pub fn agentFromTitle(title: []const u8) ?[]const u8 {
+    const t = std.mem.trim(u8, title, " ");
+    // Ghostty's shell integration titles the tab with the running command.
+    const commands = [_]struct { []const u8, []const u8 }{
+        .{ "agy", "Antigravity" },
+        .{ "claude", "Claude Code" },
+        .{ "codex", "Codex" },
+        .{ "gemini", "Gemini CLI" },
+        .{ "opencode", "OpenCode" },
+    };
+    for (commands) |c| {
+        if (std.mem.eql(u8, t, c[0])) return c[1];
+        if (t.len > c[0].len and std.mem.startsWith(u8, t, c[0]) and t[c[0].len] == ' ') return c[1];
+    }
+    const needles = [_][]const u8{ "Claude Code", "Antigravity", "Codex", "Gemini CLI", "OpenCode" };
+    for (needles) |n| if (std.ascii.findIgnoreCase(t, n) != null) return n;
+    // Unicode status markers only: "> " / "* " are too common in plain titles.
+    if (std.mem.startsWith(u8, t, "> ") or std.mem.startsWith(u8, t, "* ")) return null;
+    const view = std.unicode.Utf8View.init(t) catch return null;
+    var it = view.iterator();
+    const cp = it.nextCodepoint() orelse return null;
+    return switch (cp) {
+        // Claude Code's own markers: ◐◑ busy, ✳ idle, older ✢✶✻✽·.
+        0x25D0...0x25D3, 0x2733, 0x00B7, 0x2722, 0x2736, 0x273B, 0x273D => "Claude Code",
+        0x2800...0x28FF => "Agent", // a spinner: some agent
+        else => null,
+    };
+}
+
 fn titleLooksLikeAgent(title: []const u8) bool {
-    // Unicode markers only: "> " / "* " are too common in plain titles.
-    if (!std.mem.startsWith(u8, title, "> ") and !std.mem.startsWith(u8, title, "* ") and
-        titleActivity(title) != .none) return true;
-    const needles = [_][]const u8{ "Claude Code", "Codex", "Gemini CLI", "OpenCode" };
-    for (needles) |n| if (std.ascii.findIgnoreCase(title, n) != null) return true;
-    return false;
+    return agentFromTitle(title) != null;
+}
+
+/// The title without a leading status marker ("◐ Fix tests" -> "Fix tests").
+pub fn stripMarker(title: []const u8) []const u8 {
+    const t = std.mem.trim(u8, title, " ");
+    switch (titleActivity(t)) {
+        .none => return t,
+        else => {},
+    }
+    if (std.mem.startsWith(u8, t, "> ") or std.mem.startsWith(u8, t, "* ")) return std.mem.trimStart(u8, t[2..], " ");
+    const n = std.unicode.utf8ByteSequenceLength(t[0]) catch return t;
+    if (n > t.len) return t;
+    return std.mem.trimStart(u8, t[n..], " ");
 }
 
 const Session = struct {
@@ -528,8 +592,8 @@ pub const Agents = struct {
             if (self.isTracked(page)) continue;
             const surface = surfaceOf(page) orelse continue;
             const title = surface.getTitle() orelse continue;
-            if (titleLooksLikeAgent(title)) {
-                self.track(page, "Agent", surface.getPwd(), false);
+            if (agentFromTitle(title)) |name| {
+                self.track(page, name, surface.getPwd(), false);
                 changed = true;
             }
         }
@@ -554,6 +618,7 @@ pub const Agents = struct {
             const title: []const u8 = if (surface) |sf| (sf.getTitle() orelse "") else "";
             const title_changed = if (s.last_title) |lt| !std.mem.eql(u8, lt, title) else title.len > 0;
             if (title_changed) {
+                log.debug("agent tab {s}: title \"{s}\"", .{ s.name, title });
                 ui.freeOpt(s.last_title);
                 s.last_title = ui.dupeZ(title);
                 s.last_change = now;
@@ -566,7 +631,7 @@ pub const Agents = struct {
                     next = .exited;
                 } else if (notes != s.seen_notifications or sf.getBellRinging()) {
                     next = .attention;
-                } else if (titleBusy(title, now - s.last_change)) {
+                } else if (sessionBusy(sf, title, now - s.last_change)) {
                     next = .working;
                 } else if (s.state == .attention) {
                     next = .attention; // sticky until the tab is viewed
@@ -576,10 +641,11 @@ pub const Agents = struct {
                 if (selected == s.page and next == .attention and self.windowActive()) {
                     // The user is looking at it: acknowledge.
                     s.seen_notifications = notes;
-                    next = if (titleBusy(title, now - s.last_change)) .working else .idle;
+                    next = if (sessionBusy(sf, title, now - s.last_change)) .working else .idle;
                 }
             } else next = .starting;
 
+            if (prev != next) log.debug("agent tab {s}: {s} -> {s} (progress={})", .{ s.name, @tagName(prev), @tagName(next), if (surface) |sf| sf.agenticProgressBusy() else false });
             s.state = next;
             if (next == .attention) attention += 1;
             if (prev != next) {
@@ -1010,7 +1076,7 @@ fn surfaceOf(page: *adw.TabPage) ?*Surface {
 /// Tab titles that are just a path (shell integration sets the cwd) are
 /// shown as their last component, like the project name.
 pub fn prettyTitle(title: []const u8) []const u8 {
-    const t = std.mem.trim(u8, title, " ");
+    const t = stripMarker(title);
     const pathy = std.mem.startsWith(u8, t, "/") or std.mem.startsWith(u8, t, "~") or
         std.mem.startsWith(u8, t, ".../") or std.mem.startsWith(u8, t, "…/");
     if (!pathy or std.mem.indexOfScalar(u8, t, ' ') != null) return t;
@@ -1029,7 +1095,14 @@ fn elapsed(buf: []u8, secs_: i64) []const u8 {
 }
 
 /// Brand tint class + monogram for an agent, from its name or tab title.
-pub fn avatarKind(name: []const u8) struct { class: [:0]const u8, mono: []const u8 } {
+pub const AvatarKind = struct {
+    class: [:0]const u8,
+    mono: []const u8,
+    /// Shown instead of the monogram when `mono` is empty.
+    icon: [:0]const u8 = "agentic-sparkle-fill-symbolic",
+};
+
+pub fn avatarKind(name: []const u8) AvatarKind {
     const kinds = [_]struct { []const u8, [:0]const u8, []const u8 }{
         .{ "claude", "agentic-av-claude", "" },
         .{ "codex", "agentic-av-codex", "Cx" },
@@ -1043,8 +1116,13 @@ pub fn avatarKind(name: []const u8) struct { class: [:0]const u8, mono: []const 
         .{ "crush", "agentic-av-crush", "Cr" },
         .{ "qwen", "agentic-av-qwen", "Q" },
     };
+    for ([_][]const u8{ "antigravity", "agy" }) |n| if (std.ascii.findIgnoreCase(name, n) != null)
+        return .{ .class = "agentic-av-antigravity", .mono = "", .icon = "agentic-rocket-symbolic" };
     for (kinds) |k| if (std.ascii.findIgnoreCase(name, k[0]) != null) return .{ .class = k[1], .mono = k[2] };
-    return .{ .class = "agentic-av-custom", .mono = if (name.len > 0) name[0..1] else "?" };
+    // First ASCII letter or digit (never half a multi-byte character).
+    const pretty = stripMarker(name);
+    for (pretty, 0..) |c, i| if (std.ascii.isAlphanumeric(c)) return .{ .class = "agentic-av-custom", .mono = pretty[i .. i + 1] };
+    return .{ .class = "agentic-av-custom", .mono = "?" };
 }
 
 /// 26px rounded avatar: brand tint + monogram for agents, a terminal
@@ -1065,7 +1143,7 @@ fn avatar(session_name: ?[]const u8, title: []const u8) *gtk.Widget {
     const k = avatarKind(if (std.mem.eql(u8, name, "Agent")) title else name);
     ui.w(box).addCssClass(k.class);
     if (k.mono.len == 0) {
-        const img = ui.image("agentic-sparkle-fill-symbolic", 14);
+        const img = ui.image(k.icon, 14);
         ui.w(img).setSizeRequest(26, 26);
         box.append(ui.w(img));
     } else {
@@ -1178,6 +1256,36 @@ test titleActivity {
     try std.testing.expect(!titleBusy("✳ x", 0));
     try std.testing.expect(titleBusy("✻ x", 500));
     try std.testing.expect(!titleBusy("✻ x", 10_000));
+}
+
+test screenLooksBusy {
+    try std.testing.expect(screenLooksBusy("⣻  Generating...\n esc to cancel  auto · Claude Sonnet"));
+    try std.testing.expect(screenLooksBusy("✻ Thinking… (esc to interrupt)"));
+    try std.testing.expect(!screenLooksBusy("? for shortcuts  auto · Claude Sonnet"));
+}
+
+test agentFromTitle {
+    try std.testing.expectEqualStrings("Antigravity", agentFromTitle("agy").?);
+    try std.testing.expectEqualStrings("Antigravity", agentFromTitle("agy -c").?);
+    try std.testing.expectEqualStrings("Claude Code", agentFromTitle("◑ Ghostty fork for agentic workflows").?);
+    try std.testing.expectEqualStrings("Claude Code", agentFromTitle("✳ Fix tests").?);
+    try std.testing.expectEqualStrings("Agent", agentFromTitle("⠋ Working").?);
+    try std.testing.expect(agentFromTitle("agyle") == null);
+    try std.testing.expect(agentFromTitle("~/src") == null);
+}
+
+test stripMarker {
+    try std.testing.expectEqualStrings("Ghostty fork", stripMarker("◑ Ghostty fork"));
+    try std.testing.expectEqualStrings("Fix tests", stripMarker("✳ Fix tests"));
+    try std.testing.expectEqualStrings("Working", stripMarker("⠋ Working"));
+    try std.testing.expectEqualStrings("zsh", stripMarker("zsh"));
+    try std.testing.expectEqualStrings("Ghostty fork", prettyTitle("◐ Ghostty fork"));
+}
+
+test "avatar monogram never splits a character" {
+    try std.testing.expectEqualStrings("G", avatarKind("◑ Ghostty fork").mono);
+    try std.testing.expectEqualStrings("?", avatarKind("◑").mono);
+    try std.testing.expectEqualStrings("agentic-av-antigravity", avatarKind("Antigravity").class);
 }
 
 test titleLooksLikeAgent {

@@ -2,7 +2,8 @@
 
 A personal fork of [Ghostty](https://github.com/ghostty-org/ghostty) (based on
 `v1.4.0`, branch `agentic`) that adds a workspace around the terminal for
-working with coding agents (Claude Code, Codex, Gemini CLI, OpenCode, Aider…).
+working with coding agents (Claude Code, Antigravity CLI, Codex, Gemini CLI,
+OpenCode, Aider…).
 
 The terminal core (VT parser, renderer, font stack, image protocols) is
 untouched. Everything new lives in the GTK app runtime under
@@ -43,10 +44,10 @@ Styles live in `src/apprt/gtk/agentic/style.css` (served as `agentic.css`).
 | Area | What it does |
 | --- | --- |
 | **Sidebar** | Toggleable left sidebar (headerbar button, *Agentic* menu, command palette or a keybind) with pages: Agents, Files, Changes, GitHub, Usage. Follows the working directory of the focused terminal. |
-| **Agents** | One-click launchers for agent CLIs found on `$PATH` (each opens in its own tab, titled and marked). Optional *run in a new git worktree* for parallel agents. Live list of agent tabs (launched here, or detected by their title) with status: working (spinner on the tab), needs input (bell or OSC 9/777 notification; badge + tab indicator until you look at it), idle, exited. Click to jump. Worktree list with terminal / agent / diff-vs-base / remove actions. |
+| **Agents** | One-click launchers for agent CLIs found on `$PATH` (each opens in its own tab, titled and marked). Optional *run in a new git worktree* for parallel agents. Live list of agent tabs (launched here, or detected by their title, e.g. `agy`, `claude` or Claude Code's ◐/✳ markers) with status: working (spinner on the tab), needs input (bell or OSC 9/777 notification; badge + tab indicator until you look at it), idle, exited. "Working" comes from the agent's title marker when it has one (Claude Code: ◐/◑ busy, ✳ idle), otherwise from an OSC 9;4 progress report or the TUI's status line ("esc to interrupt" / "esc to cancel", e.g. Antigravity CLI, Gemini CLI, Codex). Click to jump. Worktree list with terminal / agent / diff-vs-base / remove actions. |
 | **Files** | Lazy file tree of the project root (git root of the focused terminal's cwd). Activate a file to preview it in the side pane; *Open in editor* opens `$EDITOR` in a split; *Insert path* types the path into the terminal (handy for `@file` mentions). Fuzzy file search (`git ls-files`), right-click menu, hidden-file toggle. |
 | **Review pane** | Diffs with a line-number gutter, file headers and hunk bands; file previews with line numbers. **Ask agent** pastes a question about what is shown (with the file as context) into the selected or most recent agent tab, or starts one. |
-| **Changes** | `git status` view with staged/unstaged files, per-file and whole-tree diff review with colouring, stage / unstage / discard (untracked files go to the trash), commit box with an AI-generated message (`claude -p`), push. Refreshes live while visible. |
+| **Changes** | `git status` view with staged/unstaged files, per-file and whole-tree diff review with colouring, stage / unstage / discard (untracked files go to the trash), commit box with an AI-generated message (`claude -p`, or `agy -p` when only the Antigravity CLI is installed), push. Refreshes live while visible. |
 | **GitHub** | Uses the `gh` CLI (OAuth via `gh auth login --web`). Shows auth state, PRs and issues of the current repo, checks of the current branch. Actions: view PR diff in the review pane, ask an agent to review it, checkout, open in the built-in browser, create PR, fix failing checks or an issue with an agent in a new worktree. |
 | **Browser pane** | Built-in WebKitGTK 6 browser on the right side, with a dev-server picker (listening localhost ports), loaded on demand with `dlopen` so Ghostty still starts without WebKit installed. Optionally opens `localhost` links clicked in the terminal (dev servers started by agents). |
 | **Profile** | Header-bar avatar (from `gh api user`, cached in `~/.cache/ghostty/agentic/avatar`). Its popover shows your GitHub identity and your contributions to the current project: commits, lines added/removed, files touched, a 26-week contribution grid with streak, first/last commit and share of all commits (local git, matched on your git email and GitHub noreply address, honours `.mailmap`), the codebase size and top languages (`git grep -c`), your PRs/merged/issues/reviews in the GitHub repo and your GitHub contributions over the last year (one GraphQL call). Works offline/without `gh` with the local stats only. |

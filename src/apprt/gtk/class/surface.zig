@@ -685,6 +685,8 @@ pub const Surface = extern struct {
         /// agentic: count of desktop notifications sent (see
         /// agenticNotificationCount).
         agentic_notifications: u32 = 0,
+        /// agentic: a TUI reports progress (OSC 9;4 set/indeterminate).
+        agentic_progress: bool = false,
 
         // Progress bar
         progress_bar_timer: ?c_uint = null,
@@ -1071,6 +1073,11 @@ pub const Surface = extern struct {
         value: terminal.osc.Command.ProgressReport,
     ) void {
         const priv = self.private();
+        // agentic: agents report "busy" through OSC 9;4.
+        priv.agentic_progress = switch (value.state) {
+            .set, .indeterminate => true,
+            else => false,
+        };
 
         // No matter what, we stop the timer because if we're removing
         // then we're done and otherwise we restart it.
@@ -1777,6 +1784,19 @@ pub const Surface = extern struct {
             title,
             body,
         );
+    }
+
+    /// agentic: whether the program is reporting progress (OSC 9;4), which
+    /// agent TUIs use while working. Cleared on remove or after 15s of
+    /// silence.
+    pub fn agenticProgressBusy(self: *Self) bool {
+        return self.private().agentic_progress;
+    }
+
+    /// agentic: text of the bottom `n` rows of the screen (caller frees).
+    pub fn agenticScreenTail(self: *Self, alloc: std.mem.Allocator, n: u32) ?[]const u8 {
+        const c = self.core() orelse return null;
+        return c.agenticScreenTail(alloc, n) catch null;
     }
 
     /// agentic: number of desktop notifications (OSC 9/777) this surface

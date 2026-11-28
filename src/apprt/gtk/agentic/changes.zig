@@ -464,14 +464,18 @@ pub const Changes = struct {
         self.generateMessage();
     }
 
-    /// Ask Claude Code (headless) for a commit message from the staged diff.
+    const commit_prompt = "Write a git commit message for the staged diff below. Use a short imperative subject line (max 72 chars), optionally followed by a blank line and a brief body. Output only the message, no code fences or commentary.";
+
+    /// Ask a headless agent for a commit message from the staged diff:
+    /// Claude Code (`claude -p`, diff on stdin) or the Antigravity CLI
+    /// (`agy -p`, diff in the prompt).
     fn generateMessage(self: *Changes) void {
-        if (!proc.have("claude")) {
-            self.ag.toast("Claude Code (claude) is not installed");
+        if (!proc.have("claude") and !proc.have("agy")) {
+            self.ag.toast("Install Claude Code (claude) or the Antigravity CLI (agy) to generate messages");
             return;
         }
         const root = self.ag.root orelse return;
-        self.message.setPlaceholderText("Asking Claude…");
+        self.message.setPlaceholderText(if (proc.have("claude")) "Asking Claude…" else "Asking Antigravity…");
         proc.run(Changes, self.ag.alive, root, &.{ "git", "diff", "--cached", "--stat", "--patch", "--no-color" }, null, self, onStagedDiff);
     }
 
@@ -482,17 +486,22 @@ pub const Changes = struct {
             self.ag.toast("Stage some changes first");
             return;
         }
-        const limit = @min(r.stdout.len, 120_000);
-        proc.run(Changes, self.ag.alive, root, &.{
-            "claude",                                                                                                                                                                                                                    "-p",
-            "Write a git commit message for the staged diff on stdin. Use a short imperative subject line (max 72 chars), optionally followed by a blank line and a brief body. Output only the message, no code fences or commentary.",
-        }, r.stdout[0..limit], self, onMessage);
+        if (proc.have("claude")) {
+            const limit = @min(r.stdout.len, 120_000);
+            proc.run(Changes, self.ag.alive, root, &.{ "claude", "-p", commit_prompt }, r.stdout[0..limit], self, onMessage);
+            return;
+        }
+        // A single argv string is limited to 128 KiB on Linux.
+        const limit = @min(r.stdout.len, 100_000);
+        const prompt = std.fmt.allocPrint(alloc, "{s}\n\n{s}", .{ commit_prompt, r.stdout[0..limit] }) catch return;
+        defer alloc.free(prompt);
+        proc.run(Changes, self.ag.alive, root, &.{ "agy", "-p", prompt, "--output-format", "text", "--print-timeout", "90s" }, null, self, onMessage);
     }
 
     fn onMessage(self: *Changes, r: proc.Result) void {
         self.message.setPlaceholderText("Commit message");
         if (!r.ok) {
-            self.ag.toast("Claude could not generate a message");
+            self.ag.toast("The agent could not generate a message");
             return;
         }
         // Entries are single-line: keep the subject, the body goes via -F
