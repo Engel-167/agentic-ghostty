@@ -107,6 +107,15 @@ fn runStep(ag: *Agentic, step: []const u8) void {
         ag.profile.popup();
     } else if (std.mem.eql(u8, step, "@closeprofile")) {
         ag.profile.button.popdown();
+    } else if (std.mem.startsWith(u8, step, "@size=")) {
+        var it = std.mem.splitScalar(u8, step[6..], 'x');
+        const wv = std.fmt.parseInt(c_int, it.next() orelse return, 10) catch return;
+        const hv = std.fmt.parseInt(c_int, it.next() orelse return, 10) catch return;
+        ag.window.as(gtk.Window).setDefaultSize(wv, hv);
+    } else if (std.mem.eql(u8, step, "@maximize")) {
+        ag.window.as(gtk.Window).maximize();
+    } else if (std.mem.eql(u8, step, "@unmaximize")) {
+        ag.window.as(gtk.Window).unmaximize();
     } else if (std.mem.eql(u8, step, "@hidepane")) {
         ag.hidePane();
     } else if (std.mem.eql(u8, step, "@wait")) {

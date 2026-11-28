@@ -2333,20 +2333,23 @@ keybind: Keybinds = .{},
 /// native`.
 @"agentic-vertical-tabs": bool = true,
 
-/// agentic: how showing the sidebar makes room for itself. Narrowing the
-/// terminal re-wraps output that no longer fits (e.g. fastfetch), so by
-/// default the terminal keeps its width. Valid values:
+/// agentic: whether the sidebar and the side pane (review/browser) are
+/// docked beside the terminal or float over it. Docking narrows the
+/// terminal, which re-wraps output that no longer fits (e.g. fastfetch),
+/// so small windows float them instead. Valid values:
 ///
-///   * `expand` - widen the window by the sidebar's width while it is
-///     shown, and shrink it back when it is hidden. When the window can't
-///     grow (maximized, fullscreen, tiled, or no room left on the monitor)
-///     the sidebar overlays the terminal instead.
+///   * `auto` - docked when the window is maximized, fullscreen or at
+///     least `agentic-dock-min-width` pixels wide; floating otherwise.
+///     Switches live as the window is resized.
 ///
-///   * `overlay` - the sidebar floats over the left of the terminal;
-///     clicking the terminal hides it.
+///   * `overlay` - always float over the terminal.
 ///
-///   * `push` - the terminal gets narrower.
-@"agentic-sidebar-mode": AgenticSidebarMode = .expand,
+///   * `dock` - always docked beside the terminal.
+@"agentic-panel-layout": AgenticPanelLayout = .auto,
+
+/// agentic: with `agentic-panel-layout = auto`, the narrowest window (in
+/// pixels) that docks the sidebar and side pane instead of floating them.
+@"agentic-dock-min-width": u32 = 1200,
 
 /// agentic: restyle the window chrome (header bar, sidebar, panes and
 /// status bar) so it blends with the terminal's background and
@@ -9548,11 +9551,11 @@ pub const WindowNewTabPosition = enum {
     end,
 };
 
-/// See agentic-sidebar-mode
-pub const AgenticSidebarMode = enum {
-    expand,
+/// See agentic-panel-layout
+pub const AgenticPanelLayout = enum {
+    auto,
     overlay,
-    push,
+    dock,
 };
 
 /// See agentic-browser-links

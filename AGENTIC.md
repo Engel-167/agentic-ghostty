@@ -20,11 +20,11 @@ borders, dense type, monospace for paths and numbers, and Octicons-based
 symbolic icons (`src/apprt/gtk/agentic/icons`, MIT, see `LICENSE-octicons`).
 Styles live in `src/apprt/gtk/agentic/style.css` (served as `agentic.css`).
 
-- **Sidebar placement**: opening the sidebar never narrows the terminal
-  by default (narrowing re-wraps wide output such as fastfetch). The
-  window grows by the sidebar's width and shrinks back when it closes;
-  when it can't grow (maximized, fullscreen, tiled) the sidebar floats
-  over the terminal instead (`agentic-sidebar-mode`).
+- **Panel layout**: in a small window the sidebar and the review/browser
+  pane float over the terminal, so it isn't narrowed (narrowing re-wraps
+  wide output such as fastfetch). When the window is maximized, fullscreen
+  or at least 1200px wide they dock beside it. Switches live as you resize
+  (`agentic-panel-layout`, `agentic-dock-min-width`).
 - **Sidebar**: project header (repo, branch, `+adds −dels`), pages, and a
   bottom activity bar with badges.
 - **Vertical tabs**: the Agents page lists every tab, Warp-style: an agent
@@ -75,9 +75,11 @@ agentic-sidebar = true
 agentic-browser-links = localhost
 # Hide the horizontal tab bar while the sidebar (with its tab list) is open
 agentic-vertical-tabs = true
-# How the sidebar makes room: expand (widen the window, so the terminal
-# keeps its width; overlay when the window can't grow) | overlay | push
-agentic-sidebar-mode = expand
+# Sidebar and side pane: auto (float over the terminal in small windows,
+# dock when maximized/fullscreen or wide enough) | overlay | dock
+agentic-panel-layout = auto
+# Narrowest window (px) that docks them in auto mode
+agentic-dock-min-width = 1200
 # Restyle the window chrome to blend with the terminal colors
 agentic-chrome = true
 # Extra agent launchers (repeatable): name=command
@@ -113,7 +115,8 @@ keybind = ctrl+alt+w=agentic:browser
   (and optionally `AGENTIC_SNAPSHOT_STEPS="changes;@reviewall;usage;@profile"`,
   `AGENTIC_SNAPSHOT_QUIT=1`); the first window runs each step and renders
   itself to `/tmp/shot-<n>-<step>.png`. See `src/apprt/gtk/agentic/snapshot.zig`.
-- Snapshot step `@profile` opens the profile popover (rendered to a
+- Snapshot steps `@size=WxH`, `@maximize`, `@unmaximize` resize the
+  window (panel layout testing); `@profile` opens the profile popover (rendered to a
   separate `-popover.png`).
 - Fork fix outside the GTK runtime: `src/termio/Exec.zig` copies `-c` shell
   commands into the exec arena (upstream referenced memory freed right after

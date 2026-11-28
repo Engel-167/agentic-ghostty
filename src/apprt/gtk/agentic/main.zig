@@ -24,7 +24,6 @@ const Window = @import("../class/window.zig").Window;
 const Surface = @import("../class/surface.zig").Surface;
 const Tab = @import("../class/tab.zig").Tab;
 const Config = @import("../class/config.zig").Config;
-const CoreConfig = @import("../../../config.zig").Config;
 
 pub const browser = @import("browser.zig");
 
@@ -100,6 +99,8 @@ pub const Command = enum {
 
 /// Sidebar width when it floats over the terminal (overlay mode).
 const overlay_sidebar_width = 320;
+/// Hysteresis (px) so resizing around the threshold doesn't flap.
+const dock_hysteresis = 32;
 
 pub const Agentic = struct {
     window: *Window,
@@ -148,19 +149,18 @@ pub const Agentic = struct {
 
     timer: c_uint = 0,
 
-    /// Sidebar placement (`agentic-sidebar-mode`). While `sidebar_guard`
-    /// is set, show-sidebar changes come from us and are ignored.
-    sidebar_guard: bool = false,
-    /// How much the window was widened for the sidebar (expand mode).
-    sidebar_grew_by: c_int = 0,
-    /// Split width before widening, to measure the actual growth.
-    sidebar_base_width: c_int = 0,
-    sidebar_pending: enum { none, show, shrink } = .none,
-    sidebar_target: c_int = 0,
-    sidebar_deadline: i64 = 0,
-    sidebar_tick: c_uint = 0,
-    /// The template's max sidebar width (side-by-side mode).
+    /// Panel layout (`agentic-panel-layout`): docked beside the terminal,
+    /// or floating over it.
+    docked: bool = true,
+    layout_init: bool = false,
+    /// The template's max sidebar width (docked).
     sidebar_max_width: f64 = 420,
+    /// Overlay that floats the side pane over the terminal.
+    pane_overlay: *gtk.Overlay,
+    /// Host of the side pane while floating.
+    pane_float: *adw.Bin,
+    pane_open: bool = false,
+    pane_floating: bool = false,
     ticks: u64 = 0,
 
     /// Create the agentic workspace for a window. `split`, `paned` and
@@ -192,6 +192,8 @@ pub const Agentic = struct {
             .activity = undefined,
             .badges = undefined,
             .status = undefined,
+            .pane_overlay = undefined,
+            .pane_float = undefined,
             .pane = undefined,
             .pane_stack = undefined,
             .review = undefined,
@@ -206,6 +208,9 @@ pub const Agentic = struct {
 
         installCss(window);
         self.sidebar_max_width = split.getMaxSidebarWidth();
+        // We decide when the sidebar shows; don't let collapsing or
+        // uncollapsing hide/show it.
+        split.setPinSidebar(1);
         if (window.getConfig()) |c| {
             if (c.get().@"agentic-chrome") ui.w(window).addCssClass("agentic-chrome");
         }
@@ -229,6 +234,11 @@ pub const Agentic = struct {
             self,
             .{ .detail = "visible-child-name" },
         );
+
+        for ([_][:0]const u8{ "default-width", "maximized", "fullscreened" }) |prop| {
+            _ = gobject.Object.signals.notify.connect(window.as(gtk.Window), *Agentic, onWindowSize, self, .{ .detail = prop });
+        }
+        self.updateLayout();
 
         self.timer = glib.timeoutAdd(1000, onTick, self);
         @import("snapshot.zig").maybeStart(self);
@@ -260,8 +270,6 @@ pub const Agentic = struct {
     pub fn destroy(self: *Agentic) void {
         if (self.timer != 0) _ = glib.Source.remove(self.timer);
         self.timer = 0;
-        if (self.sidebar_tick != 0) ui.w(self.split).removeTickCallback(self.sidebar_tick);
-        self.sidebar_tick = 0;
         self.alive.kill();
         self.review.destroy();
         self.web.destroy();
@@ -571,6 +579,24 @@ pub const Agentic = struct {
         self.pane = box;
         self.pane_stack = stack;
         self.pane_slot.setChild(ui.w(box));
+
+        // Wrap the paned in an overlay so the pane can also float over the
+        // terminal (small windows). Done here rather than in the template
+        // to keep the upstream window.blp untouched.
+        const overlay = gtk.Overlay.new();
+        const float = adw.Bin.new();
+        ui.w(float).addCssClass("agentic-pane-float");
+        ui.w(float).setHalign(.end);
+        ui.w(float).setValign(.fill);
+        ui.w(float).setVisible(0);
+        overlay.addOverlay(ui.w(float));
+        const paned = ui.w(self.paned);
+        _ = paned.as(gobject.Object).ref();
+        self.split.setContent(ui.w(overlay));
+        overlay.setChild(paned);
+        paned.as(gobject.Object).unref();
+        self.pane_overlay = overlay;
+        self.pane_float = float;
     }
 
     // ---------------------------------------------------------------
@@ -588,24 +614,20 @@ pub const Agentic = struct {
 
     pub fn showPane(self: *Agentic, kind: PaneKind) void {
         self.pane_stack.setVisibleChildName(@tagName(kind));
-        if (ui.w(self.pane_slot).getVisible() == 0) {
-            ui.w(self.pane_slot).setVisible(1);
-        }
-        if (!self.pane_positioned) {
-            self.pane_positioned = true;
-            const width = ui.w(self.paned).getWidth();
-            if (width > 0) self.paned.setPosition(@divTrunc(width * 11, 20));
-        }
+        self.pane_open = true;
+        self.updateLayout();
+        self.placePane();
     }
 
     pub fn hidePane(self: *Agentic) void {
-        ui.w(self.pane_slot).setVisible(0);
+        self.pane_open = false;
+        self.placePane();
         // Return focus to the terminal.
         if (self.window.getActiveSurface()) |s| s.grabFocus();
     }
 
     pub fn togglePane(self: *Agentic, kind: PaneKind) void {
-        const visible = ui.w(self.pane_slot).getVisible() != 0;
+        const visible = self.pane_open;
         const current = std.mem.span(self.pane_stack.getVisibleChildName() orelse "");
         if (visible and std.mem.eql(u8, current, @tagName(kind))) {
             self.hidePane();
@@ -624,7 +646,7 @@ pub const Agentic = struct {
             .sidebar => self.toggleSidebar(),
             .browser => self.togglePane(.browser),
             .review => self.togglePane(.review),
-            .pane => if (ui.w(self.pane_slot).getVisible() != 0) self.hidePane() else self.showPane(.review),
+            .pane => if (self.pane_open) self.hidePane() else self.showPane(.review),
             .agents => self.showPage(.agents),
             .files => self.showPage(.files),
             .changes => self.showPage(.changes),
@@ -701,6 +723,7 @@ pub const Agentic = struct {
     fn onTick(data: ?*anyopaque) callconv(.c) c_int {
         const self: *Agentic = @ptrCast(@alignCast(data.?));
         self.ticks += 1;
+        self.updateLayout();
         self.syncCwd();
         self.agents.tick();
         if (self.ticks % 5 == 1) self.refreshDiffstat();
@@ -796,159 +819,86 @@ pub const Agentic = struct {
     }
 
     fn onSidebarShown(_: *adw.OverlaySplitView, _: *gobject.ParamSpec, self: *Agentic) callconv(.c) void {
-        if (self.sidebar_guard) return;
         const shown = self.split.getShowSidebar() != 0;
-        // Our own "hide until the window has grown" can be notified after
-        // the guard is released; it isn't a user hide.
-        if (!shown and self.sidebar_pending == .show) return;
-        if (shown) {
-            // Expand mode: widen the window first, reveal once it has grown.
-            if (self.placeSidebar()) return;
-        } else self.shrinkAfterHide();
-        self.sidebarVisibilityChanged(shown);
-    }
-
-    fn sidebarVisibilityChanged(self: *Agentic, shown: bool) void {
+        if (shown) self.updateLayout();
         self.window.agenticSidebarShown(shown);
         if (shown) self.pageShown();
     }
 
-    fn setShowSidebarQuiet(self: *Agentic, show: bool) void {
-        self.sidebar_guard = true;
-        defer self.sidebar_guard = false;
-        self.split.setShowSidebar(@intFromBool(show));
-    }
-
     // ---------------------------------------------------------------
-    // Sidebar placement: keep the terminal's width when the sidebar opens
-    // (narrowing it re-wraps wide output like fastfetch).
+    // Panel layout: docked beside the terminal when the window is big
+    // enough (or maximized), floating over it when it's small, so a small
+    // window's terminal isn't squeezed (which re-wraps its output).
 
-    /// Choose how the sidebar makes room for itself. Returns true if
-    /// revealing it was deferred until the window has been widened.
-    fn placeSidebar(self: *Agentic) bool {
-        const mode: CoreConfig.AgenticSidebarMode = if (self.config()) |c| c.get().@"agentic-sidebar-mode" else .push;
-        switch (mode) {
-            .push => {
-                self.setCollapsed(false);
-                return false;
-            },
-            .overlay => {
-                self.setCollapsed(true);
-                return false;
-            },
-            .expand => {},
-        }
-        const win = ui.w(self.window);
-        // At startup there is no output to re-wrap yet: just push.
-        if (win.getMapped() == 0) {
-            self.setCollapsed(false);
-            return false;
-        }
-        // Still widened (shown again before the shrink happened).
-        if (self.sidebar_grew_by > 0) {
-            if (self.sidebar_pending == .shrink) self.sidebar_pending = .none;
-            self.setCollapsed(false);
-            return false;
-        }
-        const split_w = ui.w(self.split).getWidth();
-        const sw = self.expandWidth(split_w);
-        if (!self.canGrowTo(win.getWidth() + sw)) {
-            self.setCollapsed(true);
-            return false;
-        }
-        self.setCollapsed(false);
-        self.setShowSidebarQuiet(false);
-        self.sidebar_base_width = split_w;
-        self.sidebar_grew_by = sw;
-        log.debug("sidebar expand: window {d} -> {d}", .{ win.getWidth(), win.getWidth() + sw });
-        self.window.as(gtk.Window).setDefaultSize(win.getWidth() + sw, win.getHeight());
-        self.waitFor(.show, split_w + sw);
-        return true;
+    fn onWindowSize(_: *gtk.Window, _: *gobject.ParamSpec, self: *Agentic) callconv(.c) void {
+        self.updateLayout();
     }
 
-    /// Switch between overlay (collapsed) and side-by-side. Changing it
-    /// while the sidebar is being shown leaves it unmapped, so hide it
-    /// around the change.
+    fn wantDocked(self: *Agentic) bool {
+        const cfg = (self.config() orelse return true).get();
+        switch (cfg.@"agentic-panel-layout") {
+            .dock => return true,
+            .overlay => return false,
+            .auto => {},
+        }
+        const gw = self.window.as(gtk.Window);
+        if (gw.isMaximized() != 0 or gw.isFullscreen() != 0) return true;
+        var width = ui.w(self.window).getWidth();
+        if (width <= 0) gw.getDefaultSize(&width, null);
+        if (width <= 0) return true;
+        const min: c_int = @intCast(cfg.@"agentic-dock-min-width");
+        return width >= if (self.layout_init and self.docked) min - dock_hysteresis else min;
+    }
+
+    /// Re-evaluate docked vs floating and apply it to the sidebar and pane.
+    pub fn updateLayout(self: *Agentic) void {
+        const docked = self.wantDocked();
+        if (self.layout_init and docked == self.docked) return;
+        self.layout_init = true;
+        self.docked = docked;
+        log.debug("panel layout: {s}", .{if (docked) "docked" else "overlay"});
+        self.setCollapsed(!docked);
+        self.placePane();
+    }
+
+    /// Switch the sidebar between floating (collapsed) and docked. The
+    /// split is pinned, so this never shows or hides it by itself.
     fn setCollapsed(self: *Agentic, collapsed: bool) void {
         if ((self.split.getCollapsed() != 0) == collapsed) return;
-        const shown = self.split.getShowSidebar() != 0;
-        if (shown) self.setShowSidebarQuiet(false);
         self.split.setCollapsed(@intFromBool(collapsed));
         // Floating over the terminal: keep it narrow.
         self.split.setMaxSidebarWidth(if (collapsed) @min(overlay_sidebar_width, self.sidebar_max_width) else self.sidebar_max_width);
-        if (shown) self.setShowSidebarQuiet(true);
     }
 
-    /// Sidebar width once the split is `split_w + result` wide.
-    fn expandWidth(self: *Agentic, split_w: c_int) c_int {
-        const frac = self.split.getSidebarWidthFraction();
-        const w: f64 = @floatFromInt(split_w);
-        var sw = if (frac < 1) frac * w / (1 - frac) else w;
-        sw = std.math.clamp(sw, self.split.getMinSidebarWidth(), self.split.getMaxSidebarWidth());
-        var req_w: c_int = 0;
-        ui.w(self.sidebar).getSizeRequest(&req_w, null);
-        return @max(@as(c_int, @intFromFloat(@ceil(sw))), req_w);
-    }
-
-    /// Whether the window can be widened to `width` (floating, and it
-    /// fits on its monitor).
-    fn canGrowTo(self: *Agentic, width: c_int) bool {
-        const gw = self.window.as(gtk.Window);
-        if (gw.isMaximized() != 0 or gw.isFullscreen() != 0) return false;
-        const native: *gtk.Native = @ptrCast(self.window);
-        const surface = native.getSurface() orelse return false;
-        const st = @as(*gdk.Toplevel, @ptrCast(surface)).getState();
-        if (st.maximized or st.fullscreen or st.tiled or st.left_tiled or
-            st.right_tiled or st.top_tiled or st.bottom_tiled) return false;
-        const monitor = ui.w(self.window).getDisplay().getMonitorAtSurface(surface) orelse return true;
-        var geo: gdk.Rectangle = undefined;
-        monitor.getGeometry(&geo);
-        return width <= geo.f_width;
-    }
-
-    fn shrinkAfterHide(self: *Agentic) void {
-        if (self.sidebar_grew_by <= 0) return;
-        // Shrink once the hide animation is done, so the terminal never
-        // gets narrower than it was before the sidebar opened.
-        self.waitFor(.shrink, 0);
-    }
-
-    fn waitFor(self: *Agentic, kind: @TypeOf(self.sidebar_pending), target: c_int) void {
-        self.sidebar_pending = kind;
-        self.sidebar_target = target;
-        self.sidebar_deadline = glib.getMonotonicTime() + 600 * std.time.us_per_ms;
-        if (self.sidebar_tick == 0) self.sidebar_tick = ui.w(self.split).addTickCallback(onSidebarTick, self, null);
-    }
-
-    fn onSidebarTick(_: *gtk.Widget, _: *gdk.FrameClock, data: ?*anyopaque) callconv(.c) c_int {
-        const self: *Agentic = @ptrCast(@alignCast(data.?));
-        const timed_out = glib.getMonotonicTime() > self.sidebar_deadline;
-        const split_w = ui.w(self.split).getWidth();
-        switch (self.sidebar_pending) {
-            .none => {},
-            .show => {
-                if (split_w < self.sidebar_target - 1 and !timed_out) return 1;
-                self.sidebar_pending = .none;
-                // Remember what we actually got (the compositor may refuse).
-                self.sidebar_grew_by = @max(0, split_w - self.sidebar_base_width);
-                log.debug("sidebar expand: grew by {d}", .{self.sidebar_grew_by});
-                self.setShowSidebarQuiet(true);
-                self.sidebarVisibilityChanged(true);
-            },
-            .shrink => {
-                if (ui.w(self.paned).getWidth() < split_w - 1 and !timed_out) return 1;
-                self.sidebar_pending = .none;
-                const by = self.sidebar_grew_by;
-                self.sidebar_grew_by = 0;
-                const win = ui.w(self.window);
-                if (by > 0 and self.canGrowTo(0)) {
-                    log.debug("sidebar shrink: window {d} -> {d}", .{ win.getWidth(), win.getWidth() - by });
-                    self.window.as(gtk.Window).setDefaultSize(win.getWidth() - by, win.getHeight());
-                }
-            },
+    /// Put the side pane in the paned (docked) or the overlay (floating),
+    /// and show or hide it.
+    fn placePane(self: *Agentic) void {
+        const float = !self.docked;
+        if (float != self.pane_floating) {
+            const box = ui.w(self.pane);
+            _ = box.as(gobject.Object).ref();
+            defer box.as(gobject.Object).unref();
+            if (float) {
+                self.pane_slot.setChild(null);
+                self.pane_float.setChild(box);
+            } else {
+                self.pane_float.setChild(null);
+                self.pane_slot.setChild(box);
+            }
+            self.pane_floating = float;
         }
-        self.sidebar_tick = 0;
-        return 0;
+        if (float) {
+            const w: f64 = @floatFromInt(ui.w(self.window).getWidth());
+            const pw: c_int = @intFromFloat(std.math.clamp(w * 0.5, 340, 560));
+            ui.w(self.pane_float).setSizeRequest(pw, -1);
+        }
+        ui.w(self.pane_slot).setVisible(@intFromBool(self.pane_open and !float));
+        ui.w(self.pane_float).setVisible(@intFromBool(self.pane_open and float));
+        if (self.pane_open and !float and !self.pane_positioned) {
+            self.pane_positioned = true;
+            const width = ui.w(self.paned).getWidth();
+            if (width > 0) self.paned.setPosition(@divTrunc(width * 11, 20));
+        }
     }
 
     fn onPageChanged(_: *adw.ViewStack, _: *gobject.ParamSpec, self: *Agentic) callconv(.c) void {
