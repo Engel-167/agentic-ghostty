@@ -185,6 +185,7 @@ pub const Agentic = struct {
             .profile = undefined,
         };
 
+        installCss(window);
         if (window.getConfig()) |c| {
             if (c.get().@"agentic-chrome") ui.w(window).addCssClass("agentic-chrome");
         }
@@ -212,6 +213,28 @@ pub const Agentic = struct {
         self.timer = glib.timeoutAdd(1000, onTick, self);
         @import("snapshot.zig").maybeStart(self);
         return self;
+    }
+
+    /// Load the workspace stylesheet (`agentic/style.css`, served from the
+    /// gresource as `agentic.css`) once per process, next to libadwaita's
+    /// automatically loaded `style.css`.
+    fn installCss(window: *Window) void {
+        const S = struct {
+            var installed = false;
+        };
+        if (S.installed) return;
+        S.installed = true;
+        const app = gio.Application.getDefault() orelse return;
+        const base = app.getResourceBasePath() orelse return;
+        const path = ui.fmtZ("{s}/agentic.css", .{std.mem.span(base)});
+        defer alloc.free(path);
+        const provider = gtk.CssProvider.new();
+        provider.loadFromResource(path);
+        gtk.StyleContext.addProviderForDisplay(
+            ui.w(window).getDisplay(),
+            provider.as(gtk.StyleProvider),
+            gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
     }
 
     pub fn destroy(self: *Agentic) void {

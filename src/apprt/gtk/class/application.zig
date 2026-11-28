@@ -1037,7 +1037,7 @@ pub const Application = extern struct {
         }
 
         // agentic: the terminal palette, used to derive the agentic
-        // chrome colors (see `.agentic-chrome` in style.css).
+        // chrome colors (see `.agentic-chrome` in agentic/style.css).
         try writer.print(
             \\:root {{
             \\  --agentic-term-bg: rgb({d},{d},{d});

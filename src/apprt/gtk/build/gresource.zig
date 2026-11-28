@@ -63,6 +63,8 @@ pub const blueprints: []const Blueprint = &.{
 /// src/apprt/gtk/agentic/icons/LICENSE-octicons), served from the app's
 /// resource icon path as `agentic-<name>-symbolic`.
 pub const agentic_icons_path = "src/apprt/gtk/agentic/icons";
+/// agentic: the workspace stylesheet, served as `agentic.css`.
+pub const agentic_css = "src/apprt/gtk/agentic/style.css";
 pub const agentic_icons = [_][]const u8{
     "alert-fill",
     "arrow-down",
@@ -146,7 +148,7 @@ pub const Blueprint = struct {
 /// system to have proper caching.
 pub const file_inputs = deps: {
     @setEvalBranchQuota(200_000);
-    const total = (icon_sizes.len * 2) + blueprints.len + css.len + agentic_icons.len;
+    const total = (icon_sizes.len * 2) + blueprints.len + css.len + agentic_icons.len + 1;
     var deps: [total][]const u8 = undefined;
     var index: usize = 0;
     for (icon_sizes) |size| {
@@ -171,6 +173,7 @@ pub const file_inputs = deps: {
         deps[index] = std.fmt.comptimePrint("{s}/agentic-{s}-symbolic.svg", .{ agentic_icons_path, name });
         index += 1;
     }
+    deps[index] = agentic_css;
     break :deps deps;
 };
 
@@ -298,6 +301,11 @@ fn genRoot(io: std.Io, writer: *std.Io.Writer) !void {
             .{ name, source },
         );
     }
+    try cwd.access(io, agentic_css, .{});
+    try writer.print(
+        \\    <file compressed="true" alias="agentic.css">{s}</file>
+        \\
+    , .{agentic_css});
 
     try writer.writeAll(
         \\  </gresource>

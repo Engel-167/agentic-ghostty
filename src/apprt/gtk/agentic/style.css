@@ -1,0 +1,757 @@
+/*
+ * Agentic workspace (fork-only, see AGENTIC.md). Kept out of upstream's
+ * style.css so upstream style changes merge cleanly; loaded as
+ * `agentic.css` from the gresource by agentic/main.zig.
+ *
+ * Design: neutral chrome derived from the terminal palette (Warp/Terax
+ * style), hairline borders instead of shadows, dense 12-13px type,
+ * monospace for paths and numbers. `--agentic-term-bg/fg` are emitted by
+ * the runtime CSS from the Ghostty config.
+ */
+
+window.agentic-chrome {
+  --ag-bg: var(--agentic-term-bg, #141414);
+  --ag-fg: var(--agentic-term-fg, #ededed);
+  --ag-raised: color-mix(in srgb, var(--ag-bg) 96%, var(--ag-fg));
+  --ag-card: color-mix(in srgb, var(--ag-bg) 92%, var(--ag-fg));
+  --ag-hover: color-mix(in srgb, var(--ag-fg) 6%, transparent);
+  --ag-active: color-mix(in srgb, var(--ag-fg) 10%, transparent);
+  --ag-border: color-mix(in srgb, var(--ag-fg) 9%, transparent);
+  --ag-border-strong: color-mix(in srgb, var(--ag-fg) 16%, transparent);
+  --ag-muted: color-mix(in srgb, var(--ag-fg) 62%, transparent);
+  --ag-faint: color-mix(in srgb, var(--ag-fg) 42%, transparent);
+  --ag-add: #3fb950;
+  --ag-del: #f85149;
+  --ag-mod: #d29922;
+  --ag-ren: #58a6ff;
+  --ag-warn: #e3b341;
+  --ag-radius: 8px;
+
+  /* Make libadwaita widgets inside the window use the same palette. */
+  --window-bg-color: var(--ag-bg);
+  --window-fg-color: var(--ag-fg);
+  --view-bg-color: var(--ag-bg);
+  --view-fg-color: var(--ag-fg);
+  --headerbar-bg-color: var(--ag-bg);
+  --headerbar-fg-color: var(--ag-fg);
+  --headerbar-backdrop-color: var(--ag-bg);
+  --headerbar-border-color: var(--ag-border);
+  --headerbar-shade-color: transparent;
+  --sidebar-bg-color: var(--ag-raised);
+  --sidebar-fg-color: var(--ag-fg);
+  --sidebar-backdrop-color: var(--ag-raised);
+  --sidebar-border-color: var(--ag-border);
+  --sidebar-shade-color: transparent;
+  --card-bg-color: var(--ag-card);
+  --card-fg-color: var(--ag-fg);
+  --popover-bg-color: var(--ag-raised);
+  --popover-fg-color: var(--ag-fg);
+  --dialog-bg-color: var(--ag-raised);
+  --dialog-fg-color: var(--ag-fg);
+  --border-color: var(--ag-border);
+}
+
+/* ---- Header bar and tab bar blend with the terminal ---- */
+
+window.agentic-chrome headerbar {
+  background-color: var(--ag-bg);
+  box-shadow: inset 0 -1px var(--ag-border);
+  min-height: 40px;
+}
+window.agentic-chrome toolbarview > .top-bar,
+window.agentic-chrome toolbarview > .top-bar.raised {
+  box-shadow: none;
+  background-color: var(--ag-bg);
+}
+window.agentic-chrome headerbar button:not(.suggested-action):not(.destructive-action) {
+  color: var(--ag-muted);
+}
+window.agentic-chrome headerbar button:hover,
+window.agentic-chrome headerbar button:checked {
+  color: var(--ag-fg);
+}
+window.agentic-chrome headerbar .title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+window.agentic-chrome headerbar .subtitle {
+  font-family: monospace;
+  font-size: 10.5px;
+}
+window.agentic-chrome tabbar .box {
+  background-color: var(--ag-bg);
+  box-shadow: inset 0 -1px var(--ag-border);
+}
+window.agentic-chrome tabbar tab {
+  border-radius: var(--ag-radius);
+  font-size: 12.5px;
+}
+window.agentic-chrome tabbar tab:selected {
+  background-color: var(--ag-active);
+}
+window.agentic-chrome .window paned > separator,
+window.agentic-chrome paned > separator {
+  background-color: var(--ag-border);
+  min-width: 1px;
+  min-height: 1px;
+}
+
+/* ---- Sidebar ---- */
+
+window.agentic-chrome .sidebar-pane {
+  background-color: var(--ag-raised);
+  box-shadow: inset -1px 0 var(--ag-border);
+}
+.agentic-sidebar {
+  font-size: 13px;
+}
+.agentic-sidebar-header {
+  padding: 12px 10px 10px 14px;
+  box-shadow: inset 0 -1px var(--ag-border);
+}
+.agentic-project {
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.agentic-project-icon {
+  color: var(--ag-muted);
+  margin-top: 1px;
+}
+.agentic-branch-row {
+  color: var(--ag-muted);
+}
+.agentic-branch-row image {
+  color: var(--ag-faint);
+}
+
+/* Activity bar (page switcher) */
+.agentic-activity {
+  padding: 6px;
+  box-shadow: inset 0 1px var(--ag-border);
+}
+.agentic-activity > button {
+  min-height: 30px;
+  padding: 0;
+  border-radius: var(--ag-radius);
+  color: var(--ag-faint);
+}
+.agentic-activity > button:hover {
+  color: var(--ag-fg);
+  background-color: var(--ag-hover);
+}
+.agentic-activity > button:checked {
+  color: var(--ag-fg);
+  background-color: var(--ag-active);
+}
+.agentic-activity-badge {
+  font-size: 9px;
+  font-weight: 800;
+  min-width: 13px;
+  min-height: 13px;
+  padding: 0 3px;
+  margin: 2px 6px 0 0;
+  border-radius: 999px;
+  background-color: var(--ag-border-strong);
+  color: var(--ag-fg);
+}
+.agentic-activity-badge.attention {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+}
+
+/* Section headers: "CHANGES  3" */
+.agentic-section {
+  margin: 14px 10px 4px 14px;
+  min-height: 22px;
+}
+.agentic-section-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ag-faint);
+}
+.agentic-section-count {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ag-faint);
+  margin-left: 6px;
+  font-feature-settings: "tnum";
+}
+.agentic-section > button {
+  opacity: 0;
+}
+.agentic-section:hover > button,
+.agentic-section > menubutton {
+  opacity: 1;
+}
+
+/* Lists and rows */
+.agentic-list,
+list.agentic-list {
+  background: none;
+  padding: 0 6px;
+}
+.agentic-list > row {
+  padding: 0;
+  margin: 0;
+  border-radius: var(--ag-radius);
+  min-height: 0;
+  outline: none;
+}
+.agentic-list > row:hover {
+  background-color: var(--ag-hover);
+}
+.agentic-list > row.selected-tab {
+  background-color: var(--ag-active);
+}
+.agentic-list > row.selected-tab .agentic-tab-title {
+  font-weight: 700;
+}
+.agentic-row-btn,
+.agentic-row-btn:hover,
+.agentic-row-btn:active {
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  min-height: 0;
+  font-weight: normal;
+  outline: none;
+}
+.agentic-statusbar .agentic-row-btn:hover {
+  background-color: var(--ag-hover);
+}
+.agentic-hover {
+  opacity: 0;
+}
+row:hover .agentic-hover,
+.agentic-file-row:hover .agentic-hover {
+  opacity: 1;
+}
+.agentic-file-row {
+  padding: 3px 6px 3px 8px;
+  min-height: 24px;
+}
+.agentic-tab-row {
+  padding: 7px 4px 7px 8px;
+}
+.agentic-tab-title {
+  font-size: 13px;
+}
+
+/* Small helpers */
+.agentic-icon-btn {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--ag-faint);
+}
+.agentic-icon-btn:hover,
+.agentic-icon-btn:checked {
+  color: var(--ag-fg);
+  background-color: var(--ag-hover);
+}
+.agentic-mono {
+  font-family: monospace;
+  font-size: 11px;
+}
+.agentic-meta {
+  font-size: 11.5px;
+  color: var(--ag-faint);
+}
+.agentic-faint {
+  color: var(--ag-faint);
+}
+.agentic-tnum {
+  font-feature-settings: "tnum";
+}
+.agentic-strike {
+  text-decoration: line-through;
+  color: var(--ag-muted);
+}
+.agentic-add-text {
+  color: var(--ag-add);
+}
+.agentic-del-text {
+  color: var(--ag-del);
+}
+.agentic-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--ag-hover);
+  box-shadow: inset 0 0 0 1px var(--ag-border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ag-muted);
+}
+.agentic-empty {
+  color: var(--ag-muted);
+}
+.agentic-empty image.icon {
+  -gtk-icon-size: 36px;
+  color: var(--ag-faint);
+}
+.agentic-empty .title {
+  font-size: 14px;
+}
+.agentic-empty .description {
+  font-size: 12px;
+  color: var(--ag-faint);
+}
+
+/* Buttons: Terax-style inverted primary, hairline secondary */
+.agentic-primary,
+button.agentic-primary {
+  background-color: var(--ag-fg);
+  color: var(--ag-bg);
+  border-radius: var(--ag-radius);
+  min-height: 28px;
+  font-weight: 700;
+  font-size: 12.5px;
+  box-shadow: none;
+}
+.agentic-primary:hover {
+  background-color: color-mix(in srgb, var(--ag-fg) 85%, var(--ag-bg));
+}
+.agentic-primary:disabled {
+  background-color: var(--ag-active);
+  color: var(--ag-faint);
+}
+.agentic-secondary,
+button.agentic-secondary,
+menubutton.agentic-secondary > button {
+  background-color: var(--ag-hover);
+  box-shadow: inset 0 0 0 1px var(--ag-border);
+  border-radius: var(--ag-radius);
+  min-height: 28px;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.agentic-secondary:hover,
+menubutton.agentic-secondary > button:hover {
+  background-color: var(--ag-active);
+}
+menubutton.agentic-compact > button {
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.agentic-toggle-chip,
+menubutton.agentic-toggle-chip > button {
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--ag-muted);
+  background: none;
+}
+.agentic-toggle-chip:hover,
+menubutton.agentic-toggle-chip > button:hover {
+  background-color: var(--ag-hover);
+  color: var(--ag-fg);
+}
+.agentic-toggle-chip:checked {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 22%, transparent);
+  color: var(--accent-color);
+}
+
+/* Inputs */
+.agentic-input,
+entry.agentic-input,
+entry.agentic-search,
+entry.agentic-url {
+  background-color: var(--ag-bg);
+  box-shadow: inset 0 0 0 1px var(--ag-border-strong);
+  border-radius: var(--ag-radius);
+  min-height: 30px;
+  font-size: 12.5px;
+}
+entry.agentic-input:focus-within,
+entry.agentic-search:focus-within,
+entry.agentic-url:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-color) 70%, transparent);
+  outline: none;
+}
+entry.agentic-url {
+  font-family: monospace;
+  font-size: 12px;
+  border-radius: 999px;
+}
+entry image {
+  color: var(--ag-faint);
+}
+
+/* Composer (Agents page) */
+.agentic-composer {
+  margin: 12px 10px 2px 10px;
+  padding: 8px 8px 8px 10px;
+  border-radius: 12px;
+  background-color: var(--ag-bg);
+  box-shadow: inset 0 0 0 1px var(--ag-border-strong);
+}
+.agentic-composer:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-color) 70%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--accent-color) 14%, transparent);
+}
+entry.agentic-composer-input {
+  background: none;
+  box-shadow: none;
+  outline: none;
+  min-height: 26px;
+  padding: 0 2px;
+  font-size: 13px;
+}
+.agentic-agent-picker > button {
+  min-height: 24px;
+  padding: 0 6px 0 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  background-color: var(--ag-hover);
+  box-shadow: inset 0 0 0 1px var(--ag-border);
+}
+.agentic-send,
+button.agentic-send {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  background-color: var(--ag-fg);
+  color: var(--ag-bg);
+}
+.agentic-send:hover {
+  background-color: color-mix(in srgb, var(--ag-fg) 85%, var(--ag-bg));
+}
+.agentic-menu-item {
+  font-weight: normal;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+
+/* Avatars and status badges (vertical tabs) */
+.agentic-avatar {
+  min-width: 26px;
+  min-height: 26px;
+  margin: 0 3px 3px 0;
+  border-radius: 8px;
+  background-color: var(--ag-active);
+  color: var(--ag-fg);
+  font-weight: 800;
+  font-size: 10.5px;
+}
+.agentic-av-term {
+  background-color: var(--ag-hover);
+  color: var(--ag-muted);
+  box-shadow: inset 0 0 0 1px var(--ag-border);
+}
+.agentic-av-claude { background-color: #d97757; color: #ffffff; }
+.agentic-av-codex { background-color: #ececec; color: #111111; }
+.agentic-av-gemini { background-image: linear-gradient(135deg, #4285f4, #9b72cb); color: #ffffff; }
+.agentic-av-opencode { background-color: #2a2a2a; color: #f4f4f4; box-shadow: inset 0 0 0 1px var(--ag-border-strong); }
+.agentic-av-cursor { background-color: #0d0d0d; color: #ffffff; box-shadow: inset 0 0 0 1px var(--ag-border-strong); }
+.agentic-av-copilot { background-color: #8957e5; color: #ffffff; }
+.agentic-av-aider { background-color: #17a34a; color: #ffffff; }
+.agentic-av-amp { background-color: #f34e3f; color: #ffffff; }
+.agentic-av-goose { background-color: #3a3a3a; color: #ffffff; }
+.agentic-av-crush { background-color: #e86fdc; color: #1a1a1a; }
+.agentic-av-qwen { background-color: #615ced; color: #ffffff; }
+.agentic-av-custom { background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
+
+.agentic-badge {
+  min-width: 11px;
+  min-height: 11px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--ag-raised);
+  color: #ffffff;
+}
+.agentic-badge image {
+  margin: 0 1.5px;
+}
+@keyframes agentic-pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.35; }
+  100% { opacity: 1; }
+}
+.agentic-badge.working {
+  background-color: #c061cb;
+  animation: agentic-pulse 1.4s ease-in-out infinite;
+}
+.agentic-badge.attention { background-color: var(--ag-warn); }
+.agentic-badge.done { background-color: var(--ag-add); }
+.agentic-badge.exited { background-color: var(--ag-faint); }
+.agentic-unread {
+  color: var(--accent-color);
+  font-size: 9px;
+  margin: 0 8px 0 2px;
+}
+
+/* State text and dots */
+.agentic-dot-idle { color: var(--ag-add); }
+.agentic-dot-working { color: #c061cb; }
+.agentic-dot-attention { color: var(--ag-warn); font-weight: 700; }
+.agentic-dot-exited { color: var(--ag-faint); }
+
+/* git status letters */
+.agentic-status {
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 800;
+  min-width: 14px;
+  margin-right: 4px;
+}
+.agentic-added { color: var(--ag-add); }
+.agentic-deleted { color: var(--ag-del); }
+.agentic-renamed { color: var(--ag-ren); }
+.agentic-modified { color: var(--ag-mod); }
+
+/* Commit card (Source control) */
+.agentic-commit-card {
+  margin: 12px 10px 4px 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background-color: var(--ag-card);
+  box-shadow: inset 0 0 0 1px var(--ag-border);
+}
+.agentic-commit-card .agentic-meta {
+  font-size: 11px;
+}
+
+/* File tree */
+.agentic-files-bar {
+  padding: 10px 8px 6px 10px;
+}
+listview.agentic-files {
+  background: none;
+  padding: 0 6px 8px 6px;
+}
+listview.agentic-files > row {
+  min-height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+}
+listview.agentic-files > row:hover {
+  background-color: var(--ag-hover);
+}
+listview.agentic-files > row:selected {
+  background-color: var(--ag-active);
+  color: var(--ag-fg);
+}
+.ft-dir { color: color-mix(in srgb, var(--ag-fg) 55%, #6ea8e8); }
+.ft-ts { color: #4f9ee8; }
+.ft-js { color: #e0c046; }
+.ft-py { color: #5ea6d8; }
+.ft-zig { color: #f2a33a; }
+.ft-rs { color: #e2805a; }
+.ft-go { color: #4fc3d9; }
+.ft-c { color: #8c9eea; }
+.ft-md { color: var(--ag-muted); }
+.ft-config { color: #c9a35c; }
+.ft-web { color: #e46c8c; }
+.ft-media { color: #b98ce0; }
+.ft-shell { color: #6ec48f; }
+.ft-file { color: var(--ag-faint); }
+
+/* Right pane: header, toolbars, review text */
+window.agentic-chrome .agentic-pane {
+  background-color: var(--ag-bg);
+}
+.agentic-pane-header {
+  padding: 6px 6px 6px 8px;
+  box-shadow: inset 0 -1px var(--ag-border);
+}
+.agentic-pane-toolbar {
+  padding: 6px 8px 6px 10px;
+  min-height: 32px;
+  box-shadow: inset 0 -1px var(--ag-border);
+}
+.agentic-pane-title {
+  font-weight: 700;
+  font-size: 13px;
+}
+.agentic-segmented {
+  padding: 2px;
+  border-radius: 9px;
+  background-color: var(--ag-hover);
+  box-shadow: inset 0 0 0 1px var(--ag-border);
+}
+.agentic-segmented button,
+.agentic-segmented > toggle-group > toggle {
+  min-height: 24px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  background: none;
+  box-shadow: none;
+  color: var(--ag-muted);
+}
+.agentic-segmented button:checked,
+.agentic-segmented > toggle-group > toggle:checked {
+  background-color: var(--ag-active);
+  color: var(--ag-fg);
+}
+textview.agentic-review,
+textview.agentic-review > text {
+  background-color: var(--ag-bg);
+  color: var(--ag-fg);
+  font-size: 12px;
+}
+
+/* Status bar */
+.agentic-statusbar {
+  min-height: 26px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  color: var(--ag-muted);
+  background-color: var(--ag-bg);
+  box-shadow: inset 0 1px var(--ag-border);
+}
+.agentic-statusbar .agentic-row-btn {
+  padding: 0 7px;
+  min-height: 22px;
+  border-radius: 6px;
+  color: var(--ag-muted);
+}
+.agentic-statusbar image {
+  color: var(--ag-faint);
+}
+.agentic-statusbar .agentic-icon-btn {
+  min-width: 22px;
+  min-height: 22px;
+}
+
+/* Usage */
+.agentic-usage-cards {
+  margin: 4px 10px 2px 10px;
+}
+.agentic-usage-hero {
+  padding: 12px;
+  border-radius: 12px;
+  background-color: var(--ag-card);
+  box-shadow: inset 0 0 0 1px var(--ag-border);
+}
+.agentic-usage-amount {
+  font-size: 26px;
+  font-weight: 800;
+  font-feature-settings: "tnum";
+  letter-spacing: -0.01em;
+}
+.agentic-usage-card {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: var(--ag-card);
+  box-shadow: inset 0 0 0 1px var(--ag-border);
+}
+.agentic-usage-value {
+  font-size: 15px;
+  font-weight: 700;
+  font-feature-settings: "tnum";
+}
+.agentic-usage-row {
+  padding: 6px 8px;
+}
+.agentic-usage-cost {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ag-fg);
+}
+levelbar.agentic-share trough {
+  min-height: 3px;
+  padding: 0;
+  border-radius: 999px;
+  background-color: var(--ag-hover);
+  box-shadow: none;
+}
+levelbar.agentic-share block.filled {
+  background-color: color-mix(in srgb, var(--ag-fg) 55%, transparent);
+  border-radius: 999px;
+}
+levelbar.agentic-share block.empty {
+  background: none;
+}
+
+/* Cards (GitHub current PR) */
+.agentic-card {
+  margin: 4px 0;
+  border-radius: 12px;
+  background-color: var(--ag-card);
+  box-shadow: inset 0 0 0 1px var(--ag-border);
+}
+
+/* Profile: header avatar + popover */
+menubutton.agentic-profile > button {
+  padding: 2px;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 999px;
+}
+menubutton.agentic-profile > button avatar {
+  box-shadow: 0 0 0 1px var(--ag-border-strong);
+}
+menubutton.agentic-profile > button:hover avatar {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-fg) 35%, transparent);
+}
+popover.agentic-profile-popover > contents {
+  padding: 0;
+  border-radius: 14px;
+}
+.agentic-profile-head {
+  padding: 14px 12px 12px 14px;
+}
+.agentic-profile-head avatar {
+  box-shadow: 0 0 0 1px var(--ag-border-strong);
+}
+.agentic-profile-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+.agentic-profile-pad {
+  padding: 2px 12px 10px 12px;
+}
+.agentic-profile-last {
+  padding-bottom: 12px;
+}
+.agentic-profile-value {
+  font-size: 15px;
+  font-weight: 700;
+  font-feature-settings: "tnum";
+}
+.agentic-profile-info {
+  padding: 1px 0;
+}
+.agentic-heat {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: var(--ag-card);
+  box-shadow: inset 0 0 0 1px var(--ag-border);
+}
+.agentic-heat-cell {
+  min-width: 9px;
+  min-height: 9px;
+  border-radius: 2px;
+}
+.agentic-heat-cell.heat-0 {
+  background-color: var(--ag-hover);
+}
+.agentic-heat-cell.heat-1 {
+  background-color: color-mix(in srgb, var(--ag-add) 30%, transparent);
+}
+.agentic-heat-cell.heat-2 {
+  background-color: color-mix(in srgb, var(--ag-add) 52%, transparent);
+}
+.agentic-heat-cell.heat-3 {
+  background-color: color-mix(in srgb, var(--ag-add) 76%, transparent);
+}
+.agentic-heat-cell.heat-4 {
+  background-color: var(--ag-add);
+}
+.agentic-profile-info label.agentic-meta {
+  opacity: 1;
+  font-size: 12px;
+  color: var(--ag-muted);
+}
+popover button.agentic-primary label,
+popover button.agentic-primary image {
+  color: var(--ag-bg);
+}
