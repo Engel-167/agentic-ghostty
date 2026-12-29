@@ -1,0 +1,28 @@
+# Arch package for the Agentic Ghostty fork. Packages an existing zig-out;
+# built by .github/workflows/agentic-package.yml.
+pkgname=ghostty-agentic
+pkgver=1.4.0
+pkgrel=5
+pkgdesc='Ghostty terminal emulator (agentic fork)'
+arch=(x86_64)
+url='https://github.com/Engel-167/agentic-ghostty'
+license=(MIT)
+depends=(bzip2 fontconfig freetype2 glibc glib2 gtk4 gtk4-layer-shell libx11
+         harfbuzz libadwaita libpng oniguruma pixman wayland zlib gst-plugins-base-libs)
+optdepends=('webkitgtk-6.0: built-in browser pane'
+            'github-cli: GitHub page and profile'
+            'git: project, changes and worktree features')
+provides=(ghostty ghostty-terminfo ghostty-shell-integration)
+conflicts=(ghostty ghostty-terminfo ghostty-shell-integration)
+options=(!strip !debug)
+
+package() {
+  local root="$startdir/../../.."
+  install -Dm755 "$root/zig-out/bin/ghostty" "$pkgdir/usr/bin/ghostty"
+  cp -a "$root/zig-out/share" "$pkgdir/usr/"
+  install -Dm644 "$root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  # Already owned by ncurses.
+  rm -f "$pkgdir/usr/share/terminfo/g/ghostty"
+  # Describes libghostty-vt, which this package doesn't ship.
+  rm -rf "$pkgdir/usr/share/pkgconfig"
+}

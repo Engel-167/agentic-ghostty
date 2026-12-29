@@ -60,9 +60,13 @@ webkitgtk-6.0` (browser, optional at runtime), `git`, `github-cli` (GitHub page,
 optional). Zig `0.17.0` (`mise use zig@0.17.0`).
 
 ```sh
-zig build -Doptimize=ReleaseFast
+zig build -Doptimize=ReleaseFast -fsys=fontconfig -fsys=freetype -fsys=harfbuzz
 ./zig-out/bin/ghostty
 ```
+
+Keep the `-fsys` flags: without them Ghostty bundles its own font libraries,
+which clash with the system ones GTK uses and crash at startup when the
+versions differ.
 
 ## Configuration
 
@@ -199,6 +203,17 @@ git fetch upstream && git cherry-pick -x <sha>
 
 ### CI
 
-GitHub disables Actions on forks until you enable them. Upstream's
-workflows need upstream's runners and secrets, so leave them off or add a
-fork-specific workflow under `.github/workflows/agentic-*.yml`.
+Upstream's workflows need upstream's runners and secrets, so their jobs only
+queue here: put `[skip ci]` in commit messages when pushing.
+
+`.github/workflows/agentic-package.yml` is the fork's own. It builds the Arch
+package from `scripts/agentic/arch/PKGBUILD`, runs the agentic tests and
+publishes a release. It uses no artifacts or caches, so it takes up no Actions
+storage. Bump `pkgrel` (or `pkgver` after a sync) first, then:
+
+```sh
+gh workflow run agentic-package.yml -R Engel-167/agentic-ghostty
+```
+
+Ghostty refuses to build a commit tagged with anything but `vX.Y.Z`. To build
+a released commit locally, pass `-Dversion-string=1.4.0-agentic`.

@@ -20,6 +20,8 @@ UPSTREAM_URL=https://github.com/ghostty-org/ghostty.git
 BRANCH=agentic
 # Paths that belong to the fork; everything else is upstream's.
 FORK_PATHS=(src/apprt/gtk/agentic AGENTIC.md scripts/agentic)
+# Bundled font libraries clash with the ones GTK uses; see "Building".
+SYS_FLAGS=(-fsys=fontconfig -fsys=freetype -fsys=harfbuzz)
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -45,12 +47,12 @@ hooks() {
 finish() {
   local sync_branch=$1
   echo "==> Building and testing $sync_branch"
-  zig_cmd build
-  zig_cmd build test -Dtest-filter=agentic
+  zig_cmd build "${SYS_FLAGS[@]}"
+  zig_cmd build test -Dtest-filter=agentic "${SYS_FLAGS[@]}"
   cat <<EOF
 
 ==> $sync_branch builds and passes the agentic tests.
-Try it (zig build -Doptimize=ReleaseFast && ./zig-out/bin/ghostty), then:
+Try it (zig build -Doptimize=ReleaseFast ${SYS_FLAGS[*]} && ./zig-out/bin/ghostty), then:
   git switch $BRANCH && git merge --ff-only $sync_branch && git push origin $BRANCH
   git branch -d $sync_branch
 EOF

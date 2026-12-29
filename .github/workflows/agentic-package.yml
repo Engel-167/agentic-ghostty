@@ -1,0 +1,148 @@
+# Builds the Arch Linux package of the fork and publishes it as a release.
+#
+# Deliberately uses no workflow artifacts and no caches: those count towards
+# the account's Actions storage, release assets don't. Standard runners are
+# free for public repositories.
+name: Agentic Package
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: agentic-package
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ZIG_VERSION: 0.17.0
+  ZIG_SHA256: 1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
+  # Link the system font stack. A bundled copy exports its symbols into the
+  # process, where Pango mixes them with the system's and crashes as soon as
+  # the two versions differ (fontconfig 2.19 did exactly that).
+  # The CPU is fixed because Zig otherwise targets the runner's own.
+  ZIG_FLAGS: >-
+    -Dcpu=x86_64_v3
+    -fsys=fontconfig -fsys=freetype -fsys=harfbuzz
+    -fsys=libpng -fsys=zlib -fsys=oniguruma
+  PACKAGES: >-
+    base-devel git github-cli blueprint-compiler gtk4 gtk4-layer-shell
+    libadwaita fontconfig freetype2 harfbuzz libpng oniguruma pixman wayland
+    wayland-protocols zlib bzip2 libx11 gst-plugins-base-libs gettext
+    xorg-server-xvfb mesa ttf-dejavu dbus
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.pkg.outputs.tag }}
+    steps:
+      - name: Install dependencies
+        run: pacman -Syu --noconfirm --needed $PACKAGES
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - &zig
+        name: Install Zig
+        run: |
+          curl -fsSL --retry 5 -o /tmp/zig.tar.xz \
+            "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
+          echo "$ZIG_SHA256  /tmp/zig.tar.xz" | sha256sum -c
+          mkdir /opt/zig && tar -xf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
+          echo /opt/zig >> "$GITHUB_PATH"
+
+      # The version is explicit because Ghostty refuses to build a commit
+      # that carries a tag other than vX.Y.Z, such as our release tags.
+      - name: Build
+        run: |
+          . scripts/agentic/arch/PKGBUILD
+          zig build -Doptimize=ReleaseFast $ZIG_FLAGS \
+            -Dversion-string="$pkgver-agentic+${GITHUB_SHA::9}"
+
+      - name: Check that the font stack is not bundled
+        run: |
+          readelf -d zig-out/bin/ghostty | grep NEEDED
+          for lib in fontconfig freetype harfbuzz; do
+            readelf -d zig-out/bin/ghostty | grep -q "NEEDED.*lib$lib\.so"
+          done
+          if nm -D --defined-only zig-out/bin/ghostty | grep -E ' (Fc[A-Z]|FT_|hb_)'; then
+            echo "::error::ghostty exports font library symbols"; exit 1
+          fi
+
+      - name: Smoke test
+        run: |
+          pacman -Q fontconfig pango gtk4
+          rc=0
+          LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 timeout 60 \
+            xvfb-run -a dbus-run-session -- zig-out/bin/ghostty \
+            --gtk-single-instance=false -e sh -c 'echo ok > /tmp/started; sleep 2' || rc=$?
+          echo "exit code: $rc"
+          test -f /tmp/started
+
+      - name: Package
+        id: pkg
+        run: |
+          useradd -m builder && chown -R builder .
+          cd scripts/agentic/arch
+          runuser -u builder -- makepkg -fd
+          . ./PKGBUILD
+          echo "file=$PWD/$(ls ghostty-agentic-*.pkg.tar.zst)" >> "$GITHUB_OUTPUT"
+          echo "tag=agentic-v$pkgver-$pkgrel" >> "$GITHUB_OUTPUT"
+          sha256sum ghostty-agentic-*.pkg.tar.zst
+
+      # Stays a draft until the tests pass too.
+      - name: Upload to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.pkg.outputs.tag }}
+          FILE: ${{ steps.pkg.outputs.file }}
+        run: |
+          gh release create "$TAG" "$FILE" --draft --target "$GITHUB_SHA" \
+            --title "Agentic Ghostty ${TAG#agentic-v}" \
+            --notes "Arch Linux package (x86-64-v3) built from $GITHUB_SHA. Install with \`sudo pacman -U $(basename "$FILE")\`."
+
+  test:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 90
+    steps:
+      - name: Install dependencies
+        run: pacman -Syu --noconfirm --needed $PACKAGES
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - *zig
+
+      - name: Agentic tests
+        run: |
+          . scripts/agentic/arch/PKGBUILD
+          zig build test -Dtest-filter=agentic $ZIG_FLAGS \
+            -Dversion-string="$pkgver-agentic+${GITHUB_SHA::9}"
+
+  publish:
+    needs: [package, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.package.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false --latest
